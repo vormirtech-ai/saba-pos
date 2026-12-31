@@ -62,7 +62,7 @@ const SABA = [
     ['Rice', 'V', 'Steam Rice|99/149;Jeera Rice|129/179;Jeera Garlic Rice|139/189', HALF_FULL],
     ['Rice', 'V', 'Veg Pulao|249;Veg Biryani|249;Dal Khichdi|249'],
     ['Chinese Veg Noodles', 'V', 'Veg Noodles|169;Veg Hakka Noodles|179;Veg Manchurian Noodles|199;Veg Chilli Garlic Noodles|209;Veg Schezwan Noodles|199;Veg Singapuri Noodles|209;Triple Schezwan Noodles|209'],
-    ['Saba Special Biryani', 'N', 'Chicken Dum Biryani|?;Mutton Dum Biryani|?;Egg Biryani|?|E', HALF_FULL],
+    ['Saba Special Biryani', 'N', 'Chicken Dum Biryani|149/299;Mutton Dum Biryani|249/349', HALF_FULL],
     ['Chinese Non-Veg Rice & Noodles', 'N', 'Chicken Fried Rice|209;Chicken Schezwan Fried Rice|219;Chicken Singapuri Fried Rice|219;Chicken Manchurian Rice|219;Chicken Chilli Garlic Rice|229;Chicken Hong Kong Rice|229;Chicken Schezwan Triple Fried Rice|269;Chicken Noodles|219;Chicken Hakka Noodles|229'],
     ['Desserts', 'V', 'Gulab Jamun (2 Pcs)|?;Gulab Jamun with Rabdi (2 Pcs)|?;Rabdi Rasmalai|?;Ice Cream (2 Scoops)|?'],
   ]],

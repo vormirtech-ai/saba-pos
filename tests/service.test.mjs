@@ -12,7 +12,7 @@ suite('a table, start to finish');
 test('a new till starts with the Saba Fine Dine menu, sizes, choices and all', async () => {
   const t = await makeTill({ menu: 'restaurant' });
   const { menu } = await t.as('owner').ask('snapshot');
-  equal(menu.items.length, 248);
+  equal(menu.items.length, 247);
   deepEqual(menu.groups.map((g) => g.name), ['Drinks, Soups & Sides', 'Vegetarian Starters', 'Non-Vegetarian Starters',
     'Vegetarian Main Course', 'Chicken Main Course', 'Mutton, Egg & Seafood', 'Rice, Noodles & Desserts']);
   equal(menu.items.some((i) => /pizza|burger/i.test(i.name)), false);
@@ -23,12 +23,12 @@ test('a new till starts with the Saba Fine Dine menu, sizes, choices and all', a
 
   const { orderId } = await t.as('owner').do('saveBill', { draft: dine('t3',
     dish('butter-chicken', 1000, { variationId: '6-pcs', addons: [{ groupId: 'bone-or-boneless', optionId: 'boneless', qty: 1 }] }),
-    dish('chicken-dum-biryani', 1000, { variationId: 'full', pricePaise: 32000 }),
+    dish('chicken-dum-biryani', 1000, { variationId: 'full' }),
     dish('butter-naan', 2000)) });
   const { order, bill } = await t.order(orderId);
   deepEqual(order.lines.map((l) => [l.name, l.variation, l.unitPaise]),
-    [['Butter Chicken', '6 Pcs', 44900], ['Chicken Dum Biryani', 'Full', 32000], ['Butter Naan', '', 6000]]);
-  equal(bill.total, 44900 + 32000 + 12000);
+    [['Butter Chicken', '6 Pcs', 44900], ['Chicken Dum Biryani', 'Full', 29900], ['Butter Naan', '', 6000]]);
+  equal(bill.total, 44900 + 29900 + 12000);
   await rejects(t.as('owner').do('sendKot', { draft: dine('t4', dish('butter-chicken', 1000, { variationId: '4-pcs' })) }), /Bone or Boneless/i);
 });
 

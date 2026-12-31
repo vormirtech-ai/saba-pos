@@ -64,7 +64,7 @@ test('the restaurant is set up once, only with the setup code, and becomes the A
     deepEqual([me.name, me.role], ['Asha', 'owner']);
     equal(await first.accounts.isStarted(), true);
     // Its menu became the restaurant's.
-    equal([...mock.rows.values()].filter((row) => row.kind === 'items').length, 248);
+    equal([...mock.rows.values()].filter((row) => row.kind === 'items').length, 247);
 
     const second = await phone(mock);
     await rejects(second.setUp({ code: mock.state.code, name: 'Mallory', login: 'mallory', password: 'mallory-pass' }), /already set up/);
@@ -80,7 +80,7 @@ test('the captain signs in on another phone and gets the same restaurant, with t
     await rejects(captain.signIn('ravi', 'wrong-pass'), /login ID or password is not right/);
     const me = await captain.signIn('Ravi', 'ravi-pass');
     deepEqual([me.name, me.role], ['Ravi', 'captain']);
-    equal((await captain.ask('snapshot')).menu.items.length, 248);
+    equal((await captain.ask('snapshot')).menu.items.length, 247);
     equal(captain.till.accounts(), true);
     // A role sent by another device as a record never counts.
     equal(captain.till.internal.records.get('users', 'usr-owner').role, 'waiter');
