@@ -7,6 +7,6 @@
  * until somebody signs in. Never put the service_role (secret) key here.
  */
 export const CLOUD = {
-  url: '',
-  key: '',
+  url: 'https://yrateurxgsvdoddaijlb.supabase.co',
+  key: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InlyYXRldXJ4Z3N2ZG9kZGFpamxiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTg3MjU0MjUsImV4cCI6MjExNDMwMTQyNX0.O411rzvFASPXPsjvn72rcaRs9tBbAHjom4a5zFTS-o8',
 };
