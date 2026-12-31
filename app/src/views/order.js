@@ -57,6 +57,7 @@ export function orderView(root, { params }) {
   let showSummary = false;
   let group = app.snap.menu.groups[0]?.id;
   let category = FAVOURITES;
+  let menuNames = ''; // the menus the drop-down was drawn with
   let redrawLater = false;
   let closed = false;
   const typed = { customerPaid: '', tip: '', settlement: '' };
@@ -357,6 +358,12 @@ export function orderView(root, { params }) {
 
   function drawMenu() {
     const { menu } = app.snap;
+    // Menus can be added or removed on another phone while this screen is open.
+    if (menuNames !== menu.groups.map((g) => `${g.id}:${g.name}`).join('|')) {
+      if (!menu.groups.some((g) => g.id === group)) { group = menu.groups[0]?.id; category = FAVOURITES; }
+      drawCarte();
+    }
+    if (category !== FAVOURITES && !menu.categories.some((c) => c.id === category)) category = FAVOURITES;
     const wanted = search.value.trim().toLowerCase();
     const inGroup = menu.items.filter((item) => item.groupId === group);
     // A search looks through every menu, as a short code does: a waiter on
@@ -402,6 +409,7 @@ export function orderView(root, { params }) {
   });
 
   function drawCarte() {
+    menuNames = app.snap.menu.groups.map((g) => `${g.id}:${g.name}`).join('|');
     const pickGroup = h('select', {
       'aria-label': 'Menu',
       onchange(event) { group = event.target.value; category = FAVOURITES; search.value = ''; drawMenu(); },

@@ -841,6 +841,26 @@ def a_missing_file_is_named_instead_of_loading_for_ever():
         t.errors.clear()
 
 
+def a_menu_removed_while_the_order_screen_is_open_is_replaced():
+    with till() as t:
+        t.go('/order?type=PICKUP')
+        t.page.locator('.group-pick select').select_option('main-course')
+        t.page.locator('.cats button', has_text='Curries').click()
+        t.page.locator('.item', has_text='Dal Makhani').wait_for()
+        # As the Admin would on another phone: the whole menu goes.
+        t.page.evaluate("""async () => {
+          const { app, refresh } = await import('./src/core/app.js');
+          const menu = await app.client.query('menuAdmin');
+          for (const i of menu.items.filter((i) => i.groupId === 'main-course')) await app.client.command('saveItem', { item: { id: i.id, archived: true } });
+          for (const c of menu.categories.filter((c) => c.groupId === 'main-course')) await app.client.command('saveCategory', { category: { id: c.id, archived: true } });
+          await app.client.command('saveGroup', { group: { id: 'main-course', archived: true } });
+          await refresh();
+        }""")
+        wait_for(lambda: t.page.locator('.group-pick select').input_value() == 'fast-food', what='the next menu')
+        assert t.page.locator('.group-pick option', has_text='Main Course').count() == 0
+        t.page.locator('.item', has_text='Veg Burger').wait_for()
+
+
 if __name__ == '__main__':
     with sync_playwright() as play:
         chrome = play.chromium.launch()
@@ -862,4 +882,5 @@ if __name__ == '__main__':
             two_devices_share_a_menu_and_bills, screens_on_one_server_stay_together_and_survive_a_wifi_fault,
             layout_holds_at_every_size_and_sign_out_is_always_reachable,
             a_missing_file_is_named_instead_of_loading_for_ever,
+            a_menu_removed_while_the_order_screen_is_open_is_replaced,
         ])
