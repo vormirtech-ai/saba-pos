@@ -13,7 +13,9 @@
  * restaurant's trade on an ordinary computer; move closed orders out of memory
  * when start-up or a report becomes slow.
  */
-import { APP, COMMAND_PERMISSIONS, QUERY_PERMISSIONS, ROLES, SYNC, KINDS, allowed, can, checkPermissions } from './config.js';
+import {
+  APP, COMMAND_PERMISSIONS, QUERY_PERMISSIONS, ROLES, SYNC, KINDS, allowed, can, checkPermissions, isBillRecord,
+} from './config.js';
 import { COMMANDS } from './commands.js';
 import { QUERIES } from './queries.js';
 import { sampleRecords } from './sample.js';
@@ -360,6 +362,75 @@ export async function createTill({ store, crypto, uid, now = Date.now, host }) {
     return QUERIES[name](new Unit(records), context(user), args && typeof args === 'object' ? args : {});
   }
 
+  /* -------------------------------------------------------- reset bills --- */
+
+  /** Takes every bill out of `unit`, and starts bill and KOT numbers again. Nothing else. */
+  function clearBills(unit) {
+    for (const kind of Object.keys(SYNC)) {
+      for (const doc of records.all(kind)) if (isBillRecord(kind, doc)) unit.remove(kind, doc.id);
+    }
+    for (const counter of records.all('counters')) {
+      if (counter.id === 'invoice' || counter.id.startsWith('kot:')) unit.remove('counters', counter.id);
+    }
+  }
+
+  /**
+   * "Reset all bills" on a till of its own (the browser version, or the till
+   * computer with every screen on it), after the Admin's own PIN. A restaurant
+   * that shares through staff logins resets in Supabase instead (wipeBills).
+   */
+  async function resetBills({ user, pin, before = async () => {} }) {
+    if (!allowed(user, 'setup')) refuse('Only the Admin can reset the bills.', { code: 'FORBIDDEN', status: 403 });
+    await exclusive(async () => {});
+    if (records.get('device', 'sync')) {
+      refuse('This till shares its records through a database key, so its bills cannot be reset here. Turn Sharing off first.');
+    }
+    const keys = [`approve:${user.id}`];
+    await countAttempt(keys);
+    const secret = records.get('secrets', user.id);
+    if (!secret || !(await crypto.verify(String(pin ?? ''), secret))) {
+      refuse('That PIN is not right. Nothing was reset.', { code: 'BAD_PIN', status: 403 });
+    }
+    await clearAttempt(keys);
+    await before(); // the till computer saves a safety copy here
+    return exclusive(async () => {
+      const unit = new Unit(records);
+      const cleared = unit.all('orders').length;
+      clearBills(unit);
+      audit(unit, context(user), 'BILLS_RESET', `Reset all bills (${cleared} removed)`);
+      await commit(unit);
+      return { cleared };
+    });
+  }
+
+  /**
+   * Supabase says the bills were reset (`resetNo` went up): the same clean-up
+   * here. Nothing goes back up, and work that never reached the database is
+   * dropped with the rest. The next pull reads everything again from the
+   * start, so bills made since the reset come straight back. `by` is the
+   * Admin who reset them, on their own phone, for the audit trail.
+   */
+  async function wipeBills({ resetNo, by = null }) {
+    return exclusive(async () => {
+      const sync = records.get('device', 'sync');
+      if (!sync?.accounts) refuse('Only a restaurant with staff logins resets its bills in Supabase.');
+      const unit = new Unit(records);
+      const cleared = unit.all('orders').length;
+      clearBills(unit);
+      unit.put('device', { ...sync, resetNo: Math.max(Number(sync.resetNo) || 0, Number(resetNo) || 0), cursor: null });
+      if (by) audit(unit, context(by), 'BILLS_RESET', `Reset all bills (${cleared} removed)`, { origin: identity()?.deviceId });
+      const requeue = unit.writes().filter((write) => write.kind === 'audit').map(({ kind, id }) => ({ kind, id }));
+      // A bill still waiting to go up, or one already taken out here.
+      const dropped = (await store.outbox()).filter(({ kind, id }) => {
+        const doc = records.get(kind, id);
+        return doc ? isBillRecord(kind, doc) : kind === 'stockMoves' || isBillRecord(kind);
+      });
+      await commit(unit, { remote: true, requeue });
+      await store.clearOutbox(dropped);
+      return { cleared };
+    });
+  }
+
   /* ----------------------------------------------------------- backups --- */
 
   async function backup() {
@@ -418,7 +489,7 @@ export async function createTill({ store, crypto, uid, now = Date.now, host }) {
 
   return {
     host, execute, query, login, logout, userFor, setPin, install, recoverOwner, backup, restore,
-    installed, applyStaff, accountLogin,
+    installed, applyStaff, accountLogin, resetBills, wipeBills,
     /** Whether this device signs people in with shared logins. */
     accounts: () => Boolean(records.get('device', 'sync')?.accounts),
     staff: async () => {

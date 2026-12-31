@@ -143,6 +143,10 @@ Good to know:
 - Free Supabase projects pause after a week without use. Check its current
   limits. Keep backups (Configuration, Backup).
 
+**After updating Saba**, run `app/saba-setup.sql` in the Supabase SQL Editor
+again. It keeps every record and adds what the new version needs, such as
+**Reset All Bills**.
+
 ## GitHub Pages (browser version)
 
 1. On GitHub, open **Settings, Pages** and set **Source** to **GitHub Actions**.

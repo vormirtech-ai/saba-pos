@@ -21,6 +21,13 @@ create or replace function public.saba_touch() returns trigger
 language plpgsql set search_path = '' as $$
 begin
   new.updated_at = clock_timestamp();
+  -- A bill wiped by "Reset all bills" stays wiped, whatever a phone that
+  -- missed the reset sends. Nothing else ever deletes these kinds.
+  if tg_op = 'UPDATE' and old.deleted and not new.deleted
+     and new.kind in ('orders', 'ledger', 'cash', 'days', 'stockMoves') then
+    new.payload = old.payload;
+    new.deleted = true;
+  end if;
   if tg_op = 'UPDATE' and new.kind = 'orders' and not old.deleted and not new.deleted
      and coalesce((new.payload->>'rev')::bigint, 0) <= coalesce((old.payload->>'rev')::bigint, 0)
      and new.payload is distinct from old.payload then
@@ -160,6 +167,45 @@ begin
 end;
 $$;
 
+-- How many times the bills have been reset. Every phone asks before it sends
+-- anything, so one that missed a reset clears its own old bills first.
+create or replace function public.saba_reset_no() returns bigint
+language sql stable security definer set search_path = '' as $$
+  select case when public.saba_my_role() is null then null
+    else coalesce((select value from public.saba_counters where key = 'bills_reset'), 0) end;
+$$;
+
+-- "Reset all bills": only the Admin, and only with their own password, checked
+-- here. Every bill with its KOTs and payments, customers' dues, wallets and
+-- points, the cash drawer, closed days and the stock that sales used are
+-- wiped, and bill numbers start again at 1. The menu, tables, staff, settings,
+-- customers, purchases and the audit trail stay. Keep the list in step with
+-- BILL_KINDS in app/src/shared/config.js.
+create or replace function public.saba_reset_bills(p_password text) returns bigint
+language plpgsql security definer set search_path = '' as $$
+declare
+  next_no bigint;
+begin
+  if public.saba_my_role() is distinct from 'owner' then raise exception 'only the Admin can do that'; end if;
+  if not exists (
+    select 1 from auth.users
+     where id = auth.uid() and encrypted_password is not null
+       and encrypted_password = extensions.crypt(coalesce(p_password, ''), encrypted_password)
+  ) then
+    raise exception 'that password is not right';
+  end if;
+  update public.saba_sync set payload = '{}'::jsonb, deleted = true
+   where not deleted
+     and (kind in ('orders', 'ledger', 'cash', 'days') or (kind = 'stockMoves' and payload ? 'orderId'));
+  insert into public.saba_counters as c (key, value) values ('invoice', 0)
+  on conflict (key) do update set value = 0;
+  insert into public.saba_counters as c (key, value) values ('bills_reset', 1)
+  on conflict (key) do update set value = c.value + 1
+  returning value into next_no;
+  return next_no;
+end;
+$$;
+
 -- Only signed-in, active staff can read or change anything. The anon key that
 -- the web page carries opens nothing by itself. Nobody can delete records or
 -- edit the counter directly.
@@ -193,6 +239,8 @@ revoke all on function public.saba_my_role() from public;
 revoke all on function public.saba_is_started() from public;
 revoke all on function public.saba_start(text, text, text) from public;
 revoke all on function public.saba_set_password(uuid, text) from public;
+revoke all on function public.saba_reset_no() from public;
+revoke all on function public.saba_reset_bills(text) from public;
 grant usage on schema public to anon, authenticated;
 grant select, insert, update on public.saba_sync to authenticated;
 grant select, insert, update, delete on public.saba_staff to authenticated;
@@ -201,6 +249,8 @@ grant execute on function public.saba_my_role() to authenticated;
 grant execute on function public.saba_start(text, text, text) to authenticated;
 grant execute on function public.saba_set_password(uuid, text) to authenticated;
 grant execute on function public.saba_is_started() to anon, authenticated;
+grant execute on function public.saba_reset_no() to authenticated;
+grant execute on function public.saba_reset_bills(text) to authenticated;
 
 -- Supabase remembers the old layout for a while unless it is told to look again.
 notify pgrst, 'reload schema';

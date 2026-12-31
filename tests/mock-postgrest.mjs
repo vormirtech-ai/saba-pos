@@ -8,10 +8,12 @@
 import { createServer } from 'node:http';
 import { pathToFileURL } from 'node:url';
 
+const BILL_ROWS = ['orders', 'ledger', 'cash', 'days', 'stockMoves'];
+
 export async function startMock({ port, key = 'anon-test-key', auth = false }) {
   const rows = new Map();
   const state = {
-    rows, counter: 0, down: false, frozen: null, requests: 0, refuseWrites: false,
+    rows, counter: 0, resetNo: 0, noReset: false, down: false, frozen: null, requests: 0, refuseWrites: false,
     // For `auth`: people by email, their tokens, and saba_staff rows by user id.
     people: new Map(), tokens: new Map(), refreshes: new Map(), staff: new Map(), code: 'C0DE1234', expiresIn: 3600,
   };
@@ -53,8 +55,11 @@ export async function startMock({ port, key = 'anon-test-key', auth = false }) {
     // As saba_touch: an order copy no newer than the saved one is turned away.
     if (auth && old && row.kind === 'orders' && !old.deleted && !row.deleted
       && (Number(payload.rev) || 0) <= (Number(old.payload.rev) || 0)) payload = old.payload;
+    let deleted = Boolean(row.deleted);
+    // As saba_touch too: a bill wiped by a reset stays wiped.
+    if (auth && old?.deleted && !deleted && BILL_ROWS.includes(row.kind)) { payload = old.payload; deleted = true; }
     rows.set(key, {
-      kind: row.kind, ref: row.ref, payload, deleted: Boolean(row.deleted), updated_at: stamp(),
+      kind: row.kind, ref: row.ref, payload, deleted, updated_at: stamp(),
     });
   }
   state.put = put;
@@ -155,6 +160,26 @@ export async function startMock({ port, key = 'anon-test-key', auth = false }) {
       const person = [...state.people.values()].find((p) => p.id === body.p_user);
       person.password = body.p_password;
       send(200, null);
+      return true;
+    }
+    if (path === '/rest/v1/rpc/saba_reset_no') {
+      if (state.noReset) { send(404, { code: 'PGRST202', message: 'Could not find the function' }); return true; }
+      send(200, role ? state.resetNo : null);
+      return true;
+    }
+    if (path === '/rest/v1/rpc/saba_reset_bills') {
+      if (state.noReset) { send(404, { code: 'PGRST202', message: 'Could not find the function' }); return true; }
+      if (role !== 'owner') { send(400, { message: 'only the Admin can do that' }); return true; }
+      const person = [...state.people.values()].find((p) => p.id === me);
+      if (person?.password !== body.p_password) { send(400, { message: 'that password is not right' }); return true; }
+      for (const row of [...rows.values()]) {
+        if (!row.deleted && (BILL_ROWS.slice(0, 4).includes(row.kind) || (row.kind === 'stockMoves' && row.payload.orderId))) {
+          rows.set(`${row.kind}::${row.ref}`, { ...row, payload: {}, deleted: true, updated_at: stamp() });
+        }
+      }
+      state.counter = 0;
+      state.resetNo += 1;
+      send(200, state.resetNo);
       return true;
     }
     if (path === '/rest/v1/rpc/saba_next_no_for_staff') {

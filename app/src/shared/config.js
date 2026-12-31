@@ -176,5 +176,15 @@ export const SYNC = {
   materials: 'both', recipes: 'both', attendance: 'both', users: 'both',
 };
 
+/**
+ * What "Reset all bills" clears: every bill with its KOTs and payments, what
+ * bills put on customers' dues, wallets and points, the cash drawer, closed
+ * days, and the stock that sales used (`stockMoves` with an `orderId`). The
+ * menu, tables, staff, settings, customers and the audit trail stay. Keep this
+ * list in step with saba_reset_bills in saba-setup.sql.
+ */
+export const BILL_KINDS = ['orders', 'ledger', 'cash', 'days'];
+export const isBillRecord = (kind, doc) => BILL_KINDS.includes(kind) || (kind === 'stockMoves' && Boolean(doc?.orderId));
+
 export const DEVICE_ONLY = ['secrets', 'sessions', 'attempts', 'device', 'counters', 'ops'];
 export const KINDS = [...Object.keys(SYNC), ...DEVICE_ONLY];

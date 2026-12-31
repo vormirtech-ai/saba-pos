@@ -167,3 +167,82 @@ test('a new password from the Admin works, and the sign-in is renewed before it 
     equal((await captain.cloud.status()).state, 'shared');
   } finally { await mock.stop(); }
 });
+
+const liveRows = (mock, kind) => [...mock.rows.values()].filter((row) => row.kind === kind && !row.deleted);
+
+test('the Admin resets every bill with their password, on every phone and in the database', async () => {
+  const { mock, admin } = await restaurant();
+  try {
+    const captain = await phone(mock);
+    await captain.signIn('ravi', 'ravi-pass');
+    const { orderId } = await captain.do('sendKot', { draft: dine('t3', dish('butter-naan', 2000)) });
+    await captain.cloud.syncNow();
+    await admin.cloud.syncNow();
+    await admin.do('saveBill', { draft: { id: orderId } });
+    await admin.do('settle', { orderId, method: 'CASH', customerPaid: 100000 });
+    await admin.cloud.syncNow();
+    ok(mock.state.counter > 0);
+
+    await rejects(captain.accounts.resetBills(captain.me, 'ravi-pass'), /Only the Admin/);
+    await rejects(admin.accounts.resetBills(admin.me, 'wrong-pass'), /password is not right/);
+    equal(liveRows(mock, 'orders').length, 1, 'a refused reset changes nothing');
+
+    // The captain is offline and makes another order, which waits to go up.
+    await captain.cloud.syncNow();
+    mock.state.down = true;
+    const late = await captain.do('sendKot', { draft: dine('t5', dish('dal-tadka')) });
+    mock.state.down = false;
+
+    const { cleared } = await admin.accounts.resetBills(admin.me, 'admin-pass');
+    equal(cleared, 1);
+    equal(liveRows(mock, 'orders').length, 0);
+    equal(liveRows(mock, 'ledger').length + liveRows(mock, 'cash').length, 0);
+    deepEqual([mock.state.counter, mock.state.resetNo], [0, 1]);
+    equal(mock.rows.get(`orders::${orderId}`).payload.id, undefined, 'nothing of the bill is left in the database');
+    equal(admin.till.internal.records.all('orders').length, 0);
+    ok((await admin.ask('audit')).some((row) => row.kind === 'BILLS_RESET'));
+
+    // The captain comes back: its old bills go, the waiting one is never sent.
+    await captain.cloud.syncNow();
+    equal(captain.till.internal.records.all('orders').length, 0);
+    equal(mock.rows.get(`orders::${late.orderId}`), undefined);
+    equal((await captain.ask('snapshot')).menu.items.length, 247, 'the menu stays');
+    equal(captain.me.role, 'captain', 'still signed in');
+
+    // Billing starts again at 1, and the new bill reaches the other phone.
+    const fresh = await captain.do('sendKot', { draft: dine('t3', dish('butter-naan')) });
+    await captain.cloud.syncNow();
+    await admin.cloud.syncNow();
+    equal((await admin.do('saveBill', { draft: { id: fresh.orderId } })).billNo, '1');
+    await admin.cloud.syncNow();
+    await captain.cloud.syncNow();
+    equal(captain.till.internal.records.all('orders').length, 1);
+
+    // A copy of a wiped bill sent later stays wiped.
+    mock.state.put({ kind: 'orders', ref: orderId, payload: { id: orderId, rev: 99 } });
+    equal(mock.rows.get(`orders::${orderId}`).deleted, true);
+  } finally { await mock.stop(); }
+});
+
+test('a phone that joins after a reset keeps what it has, and an old database still syncs', async () => {
+  const { mock, admin } = await restaurant();
+  try {
+    await admin.accounts.resetBills(admin.me, 'admin-pass');
+    const captain = await phone(mock);
+    // This browser was a till of its own before the restaurant used logins.
+    await captain.till.install({ pin: '4826', menu: 'practice' });
+    const owner = { id: 'usr-owner', name: 'Admin', role: 'owner' };
+    const own = await captain.till.execute('saveBill', { draft: { type: 'PICKUP', lines: [dish('rasmalai')] } }, { user: owner, opId: opId() });
+    await captain.signIn('ravi', 'ravi-pass');
+    equal(captain.till.internal.records.get('device', 'sync').resetNo, 1);
+    ok(captain.till.internal.records.get('orders', own.orderId), 'its own bills are not wiped by a reset made before it joined');
+    ok(mock.rows.get(`orders::${own.orderId}`), 'and they go up as before');
+    const { orderId } = await captain.do('sendKot', { draft: dine('t3', dish('butter-naan')) });
+    await captain.cloud.syncNow();
+    ok(mock.rows.get(`orders::${orderId}`), 'a joining phone does not wipe its own new work');
+
+    mock.state.noReset = true; // set up before resets existed
+    equal((await captain.cloud.syncNow()).state, 'shared');
+    await rejects(admin.accounts.resetBills(admin.me, 'admin-pass'), /newest setup SQL/);
+  } finally { await mock.stop(); }
+});

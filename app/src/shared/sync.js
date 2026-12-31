@@ -292,6 +292,28 @@ export function createCloud({ till, fetch = globalThis.fetch }) {
     return null;
   }
 
+  /* ------------------------------------------------------ reset bills --- */
+
+  /** How many times the Admin has reset the bills in Supabase. Null if unknown. */
+  async function resetNumber(settings) {
+    const answer = await request(settings, 'rpc/saba_reset_no', { method: 'POST', body: {} });
+    // A database set up before resets existed has no such function.
+    if (!answer.ok) return answer.status === 404 ? { no: 0 } : { error: answer.error };
+    return { no: Number(answer.data) || 0 };
+  }
+
+  /**
+   * Asked before anything is sent. A phone that missed a reset, perhaps
+   * offline, clears its old bills here instead of putting them back.
+   */
+  async function catchUpReset(settings) {
+    if (!settings.accounts) return null;
+    const { no, error } = await resetNumber(settings);
+    if (error) return error;
+    if (no > (Number(settings.resetNo) || 0)) await till.wipeBills({ resetNo: no });
+    return null;
+  }
+
   /* ------------------------------------------------------------- loop --- */
 
   /** One pass at a time. It records a failure and never throws at the screen. */
@@ -306,6 +328,7 @@ export function createCloud({ till, fetch = globalThis.fetch }) {
       let error;
       try {
         error = await keepLogin(settings);
+        error ||= await catchUpReset(config());
         const fresh = config();
         error ||= await push(fresh) || await pull(config()) || await push(fresh);
       } catch (failure) {
@@ -400,6 +423,13 @@ export function createCloud({ till, fetch = globalThis.fetch }) {
     // Reserve the numbers already used here before any other till can take one.
     const reserved = await numbers(settings, 0, invoice, TIMEOUT);
     if (!reserved.ok) refuse(reserved.error, { code: 'CLOUD' });
+    // Resets made before this phone joined are not this phone's to apply.
+    let resetNo = 0;
+    if (settings.accounts) {
+      const found = await resetNumber(settings);
+      if (found.error) refuse(found.error, { code: 'CLOUD' });
+      resetNo = found.no;
+    }
 
     await internal.exclusive(async () => {
       const unit = new Unit(internal.records);
@@ -411,7 +441,7 @@ export function createCloud({ till, fetch = globalThis.fetch }) {
         }
       }
       unit.put('device', { ...me, everShared: true });
-      unit.put('device', { id: 'sync', ...settings, cursor: null });
+      unit.put('device', { id: 'sync', ...settings, cursor: null, resetNo });
       await store.clearOutbox(await store.outbox());
       await internal.commit(unit, { remote: true, requeue });
     });

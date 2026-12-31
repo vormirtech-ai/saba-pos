@@ -170,6 +170,7 @@ export function createServerClient({ fetch, storage, EventSource, base = '' }) {
       waitingFor: waiting[0]?.userId || null,
     }),
     setPin: (userId, pin) => call('POST', 'pin', { userId, pin }),
+    resetBills: (pin) => call('POST', 'reset-bills', { pin }, 120_000),
     backup: () => call('GET', 'backup', undefined, 120_000),
     restore: (data) => call('POST', 'restore', data, 120_000),
     cloud: {
@@ -260,6 +261,11 @@ async function createBrowserClient() {
       cloud: await cloud.status(), problems: [], prints: { BILL: false, KOT: false }, online: true, waiting: 0,
     }),
     setPin: async (userId, pin) => till.setPin({ user: await current(), userId, pin }),
+    /** `secret` is the Admin's password with staff logins, or their PIN. */
+    async resetBills(secret) {
+      const user = await needs('setup');
+      return accounts ? accounts.resetBills(user, secret) : till.resetBills({ user, pin: secret });
+    },
     backup: async () => { await needs('setup'); return till.backup(); },
     restore: async (data) => { await needs('setup'); return till.restore(data); },
     cloud: {
@@ -342,6 +348,14 @@ export async function sharedLogins({ till, cloud, url, key, needs, execute }) {
       await execute('saveUser', { user: { id: row.saba_id, ...changes } }).catch(() => {});
     },
     setPassword: async (row, password) => remote.setPassword(await admin(), row.user_id, password),
+    /** Supabase wipes the bills, then this phone does, then every other phone as it syncs. */
+    async resetBills(user, password) {
+      const session = await admin();
+      const resetNo = await remote.resetBills(session, password);
+      const result = await till.wipeBills({ resetNo, by: user });
+      await cloud.syncNow();
+      return result;
+    },
   };
 }
 

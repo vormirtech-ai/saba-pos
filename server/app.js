@@ -187,6 +187,15 @@ export async function start({
       },
     },
     'POST /api/pin': { needs: 'setup', run: async ({ user, body }) => { await till.setPin({ ...body, user }); return {}; } },
+    'POST /api/reset-bills': {
+      needs: 'setup',
+      async run({ user, body }) {
+        let safety = '';
+        const result = await till.resetBills({ user, pin: body.pin, before: async () => { safety = await writeBackup('before-reset'); } });
+        log(`All bills were reset by ${user.name}. A copy of the earlier records is in ${safety}`);
+        return result;
+      },
+    },
     'GET /api/backup': { needs: 'setup', run: () => till.backup() },
     'POST /api/restore': {
       needs: 'setup',

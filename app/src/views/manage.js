@@ -8,7 +8,7 @@ import {
   h, fill, icon, alertBox, button, confirmBox, dataTable, emptyState, formDialog, page, tabs, toast,
 } from '../core/ui.js';
 import { detailsDialog, historyDialog, methodOf, walletDialog } from './customer.js';
-import { backupModule, openSharing, pinDialog } from './setup.js';
+import { backupModule, openSharing, pinDialog, resetBillsModule } from './setup.js';
 
 const when = (at) => stamp(at, app.snap.settings);
 const link = (label, onclick) => h('button.link', { type: 'button', onclick }, label);
@@ -872,6 +872,7 @@ const SETTINGS = {
   general: ['General', 'gear', 'setup', general],
   sharing: ['Sharing', 'cloud', 'setup', openSharing],
   backup: ['Backups', 'save', 'setup', backupModule],
+  reset: ['Reset All Bills', 'bin', 'setup', resetBillsModule],
 };
 
 const permitted = (ability) => ability.split('&').every(can);

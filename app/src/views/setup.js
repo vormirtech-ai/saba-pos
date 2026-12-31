@@ -200,6 +200,48 @@ export function backupModule(body) {
         button('Restore', restore, 'danger'))));
 }
 
+/* ----------------------------------------------------------- reset bills --- */
+
+const CLEARED = 'every bill with its KOTs and payments, held and advance orders, customers’ dues, wallets and points, the cash drawer, Day End history and the stock that sales used';
+const KEPT = 'the menu, tables, staff and their logins, settings, taxes, customers, purchases and the audit trail';
+
+export function resetBillsModule(body) {
+  const shared = Boolean(app.client.accounts);
+  const secret = shared
+    ? { key: 'secret', label: 'Admin password', type: 'password', required: true, hint: 'The password you sign in with.' }
+    : { key: 'secret', label: 'Admin PIN', type: 'pin', required: true };
+
+  async function reset() {
+    const yes = await confirmBox(
+      `This deletes ${CLEARED}${shared ? ', on every phone and in the restaurant database' : ''}. Bill numbers start again at 1. It cannot be undone. Kept: ${KEPT}.`,
+      { title: 'Reset all bills', yes: 'Continue', no: 'Cancel' },
+    );
+    if (!yes) return;
+    const done = await formDialog('Reset all bills', [secret], {}, {
+      yes: 'Reset all bills',
+      intro: shared ? 'Type your Admin password to confirm.' : 'Type your Admin PIN to confirm.',
+      save: async (values) => Boolean(await attempt(() => app.client.resetBills(values.secret))),
+    });
+    if (!done) return;
+    await refresh();
+    await alertBox(shared
+      ? 'All bills have been reset. Other phones clear theirs the next time they sync, within a few seconds of being online.'
+      : 'All bills have been reset. The next bill is number 1.', 'Reset all bills');
+  }
+
+  fill(body,
+    h('div.cards',
+      h('div.card-box', h('h2', 'Reset all bills'),
+        h('p', `Starts billing again from nothing: it deletes ${CLEARED}. Bill and KOT numbers start again at 1.`),
+        h('p', `Nothing else changes: ${KEPT} stay as they are, and nobody is signed out.`),
+        h('p', h('b', 'It cannot be undone. '), shared
+          ? 'Do it when nobody is billing, because a bill being made at that moment is lost too.'
+          : 'Save a backup first if you may want these bills again.'),
+        h('div.row',
+          button('Save backup file', async () => { if (await saveBackupFile()) toast('Check your downloads for the backup.'); }, 'line'),
+          button('Reset all bills', reset, 'danger')))));
+}
+
 export const pinDialog = (user, done) => formDialog(`PIN for ${user.name}`, [
   { key: 'pin', label: 'New PIN', type: 'pin', required: true, hint: '4 to 8 digits. Nobody can look it up later.' },
   { key: 'again', label: 'Type it again', type: 'pin', required: true },

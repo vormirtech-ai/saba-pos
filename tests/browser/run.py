@@ -861,6 +861,30 @@ def a_menu_removed_while_the_order_screen_is_open_is_replaced():
         t.page.locator('.item', has_text='Veg Burger').wait_for()
 
 
+def the_admin_resets_all_bills_from_configuration():
+    with till() as t:
+        send_kot(t, '4', 'Rasmalai', 'Veg Burger')
+        assert 'running-kot' in t.tile('4').get_attribute('class')
+        t.go('/config')
+        t.page.locator('.modules button', has_text='Reset All Bills').click()
+        t.click('Reset all bills')
+        t.click('Continue')
+        box = t.dialog()
+        box.get_by_label('Admin PIN').fill('0000')
+        box.get_by_role('button', name='Reset all bills').click()
+        t.page.get_by_text('That PIN is not right. Nothing was reset.').wait_for()
+        t.click('OK')
+        t.dialog().get_by_label('Admin PIN').fill(t.pin)
+        t.dialog().get_by_role('button', name='Reset all bills').click()
+        t.page.get_by_text('All bills have been reset. The next bill is number 1.').wait_for()
+        t.click('OK')
+        t.go('/tables')
+        assert t.tile('4').get_attribute('class').strip() == 'tile', 'the table must be free again'
+        assert t.page.locator('.topbar').count() == 1, 'still signed in'
+        send_kot(t, '4', 'Rasmalai')
+        assert 'running-kot' in t.tile('4').get_attribute('class')
+
+
 if __name__ == '__main__':
     with sync_playwright() as play:
         chrome = play.chromium.launch()
@@ -883,4 +907,5 @@ if __name__ == '__main__':
             layout_holds_at_every_size_and_sign_out_is_always_reachable,
             a_missing_file_is_named_instead_of_loading_for_ever,
             a_menu_removed_while_the_order_screen_is_open_is_replaced,
+            the_admin_resets_all_bills_from_configuration,
         ])

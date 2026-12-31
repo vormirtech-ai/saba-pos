@@ -76,6 +76,21 @@ Bills settled before Day End can then be cancelled only if the Admin reopens tha
 day. Only the most recent day can be reopened. The next day opens with the cash
 you counted, so record any cash you take out or add overnight.
 
+## Starting billing again (Admin)
+
+**Configuration, Reset All Bills** deletes every bill with its KOTs and payments,
+held and advance orders, customers' dues, wallets and points, the cash drawer,
+Day End history and the stock that sales used. Bill and KOT numbers start again
+at 1. The menu, tables, staff and their logins, settings, taxes, customers,
+purchases and the audit trail stay, and nobody is signed out.
+
+It asks for the Admin's own password (with staff logins) or Admin PIN, and it
+cannot be undone. With staff logins it clears the bills in Supabase and on every
+phone; a phone that was offline clears its own when it next connects, and the
+bills it had not sent are dropped. Do it when nobody is billing. The till
+computer saves a backup in `data/backups` first; in the browser version, use
+**Save backup file** first if you may want the bills again.
+
 ## Who can do what
 
 With staff logins (see [INSTALL.md](INSTALL.md#one-link-for-every-phone-staff-logins)),

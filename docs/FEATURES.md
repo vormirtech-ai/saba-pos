@@ -94,8 +94,8 @@ Please check that those match how your restaurant works.
 | 13.6 | 160+ integrations | Not built |
 | 13.7 | Turning features off by business type | Not built |
 
-Also built: sharing with pairing codes, backups, staff hours, an audit trail, PIN
-recovery, and opening without internet (browser version).
+Also built: sharing with pairing codes, backups, resetting all bills (Admin password
+or PIN), staff hours, an audit trail, PIN recovery, and opening without internet (browser version).
 
 ## Questions for you
 

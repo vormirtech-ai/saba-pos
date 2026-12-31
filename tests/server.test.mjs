@@ -209,6 +209,22 @@ test('restoring keeps a safety copy of what was there', async () => {
   });
 });
 
+test('resetting all bills on the till computer needs the Admin PIN and keeps a safety copy', async () => {
+  await withServer(async ({ server, dataDir, base }) => {
+    const owner = client(base);
+    await owner.login('usr-owner', server.firstPin);
+    await owner.command('saveBill', { draft: dine('t4', dish('rasmalai')) });
+    const dir = join(dataDir, 'backups');
+    const copies = () => readdirSync(dir).filter((name) => name.includes('before-reset'));
+    equal((await owner.call('POST', '/api/reset-bills', { pin: '0000' })).status, 403);
+    equal(copies().length, 0, 'a wrong PIN leaves no copy behind');
+    equal((await owner.call('POST', '/api/reset-bills', { pin: server.firstPin })).status, 200);
+    equal(JSON.parse(readFileSync(join(dir, copies()[0]), 'utf8')).records.orders.length, 1);
+    equal((await owner.query('orders', { tab: 'CURRENT' })).result.total, 0, 'still signed in, and no bills');
+    equal((await owner.command('saveBill', { draft: dine('t5', dish('rasmalai')) })).result.billNo, '1');
+  });
+});
+
 test('two processes cannot overwrite each other’s changes', async () => {
   const dataDir = mkdtempSync(join(tmpdir(), 'saba-two-'));
   const a = openStore(dataDir);

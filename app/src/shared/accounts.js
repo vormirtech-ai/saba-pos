@@ -175,6 +175,26 @@ export function createAccounts({ url, key, fetch = globalThis.fetch, now = Date.
       if (!answer.ok || !answer.data?.length) fail(answer, 'Could not save the login.');
     },
 
+    /**
+     * Wipes every bill in the database. Supabase checks the Admin's own
+     * password itself. Returns the new reset number, which every phone follows.
+     */
+    async resetBills(session, password) {
+      const answer = await rest('rpc/saba_reset_bills', {
+        method: 'POST', token: session.access, body: { p_password: String(password ?? '') },
+      });
+      const said = `${answer.data?.message || ''}`;
+      if (/password is not right/i.test(said)) refuse('That password is not right. Nothing was reset.', { code: 'BAD_LOGIN', status: 403 });
+      if (/only the admin/i.test(said)) refuse('Only the Admin can reset the bills.', { code: 'FORBIDDEN', status: 403 });
+      if (answer.data?.code === 'PGRST202') {
+        refuse('Resetting bills needs the newest setup SQL. Run app/saba-setup.sql in the Supabase SQL Editor again, then try once more.', { code: 'CLOUD' });
+      }
+      if (!answer.ok) fail(answer, 'Could not reset the bills.');
+      const no = Number(answer.data);
+      if (!Number.isSafeInteger(no) || no < 1) refuse('Supabase gave an unexpected answer. Nothing was changed here.', { code: 'CLOUD' });
+      return no;
+    },
+
     async setPassword(session, userId, password) {
       const answer = await rest('rpc/saba_set_password', {
         method: 'POST', token: session.access, body: { p_user: userId, p_password: checkPassword(password) },
