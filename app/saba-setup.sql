@@ -44,10 +44,12 @@ $$;
 create or replace function public.saba_touch() returns trigger
 language plpgsql set search_path = '' as $$
 begin
-  -- A signed-in person writing what their role may not is quietly turned away,
-  -- so one stray row never holds up the rest of what a phone sends. The SQL
-  -- editor and "Reset all bills" (no phone's token, or the Admin's) pass.
-  if auth.uid() is not null and not public.saba_may_write(public.saba_my_role(), new.kind) then
+  -- Active staff writing what their role may not are quietly turned away, so
+  -- one stray row never holds up the rest of what a phone sends. Anybody else
+  -- is refused outright by the row-level security below. The SQL editor and
+  -- "Reset all bills" (no phone's token, or the Admin's) pass.
+  if auth.uid() is not null and public.saba_my_role() is not null
+     and not public.saba_may_write(public.saba_my_role(), new.kind) then
     return null;
   end if;
   if length(new.ref) > 200 or octet_length(new.payload::text) > 1000000 then
