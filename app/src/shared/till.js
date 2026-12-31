@@ -346,7 +346,6 @@ export async function createTill({ store, crypto, uid, now = Date.now, host }) {
       const result = command(unit, context(user, { approver, numbers }), args) || {};
       unit.put('ops', { id: op, name, result, at: now() });
       for (const old of records.all('ops')) if (old.at < now() - OP_KEEP_MS) unit.remove('ops', old.id);
-      if (globalThis.__trace) for (const w of unit.writes()) if (SYNC[w.kind]) globalThis.__trace(user.role, name, w.kind, w.doc ? 'put' : 'remove');
       await commit(unit);
       // Started, not awaited, and only the first time: a resend must not print twice.
       if (result.print?.length) for (const listener of printListeners) listener(result.print);
