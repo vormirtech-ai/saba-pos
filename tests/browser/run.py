@@ -35,6 +35,10 @@ def till(url=None, install=True, **options):
     options.setdefault('viewport', {'width': 1366, 'height': 720})
     with (contextlib.nullcontext(url) if url else site()) as address:
         context = chrome.new_context(**options)
+        # These tests drive the browser version's own till, whatever Supabase
+        # project app/src/cloud.js names, so they never reach a live database.
+        context.route('**/src/cloud.js', lambda route: route.fulfill(
+            content_type='text/javascript', body="export const CLOUD = { url: '', key: '' };"))
         t = Till(context.new_page(), address)
         if install:
             t.install()
