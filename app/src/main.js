@@ -118,7 +118,7 @@ function showAccountSetUp() {
   const [codeRow, code] = field('Setup code (shown under the setup SQL in Supabase)', { autocomplete: 'off', autocapitalize: 'characters', required: true });
   const [nameRow, name] = field('Your name', { autocomplete: 'name', required: true, maxlength: 40 });
   const [idRow, login] = field('Choose a login ID, such as admin', { name: 'username', autocomplete: 'username', autocapitalize: 'none', required: true });
-  const [pwRow, password] = field('Choose a password (at least 6 characters)', { type: 'password', autocomplete: 'new-password', required: true, minlength: 6 });
+  const [pwRow, password] = field('Choose a password (at least 8 characters)', { type: 'password', autocomplete: 'new-password', required: true, minlength: 8 });
   const [againRow, again] = field('Type the password again', { type: 'password', autocomplete: 'new-password', required: true });
   const problem = h('p.problem', { role: 'alert' });
   const form = h('form.card', {
@@ -367,7 +367,17 @@ async function enter() {
 
 /* ----------------------------------------------------------------- start --- */
 
+/** Inside another site's frame, that site could trick staff into clicks. */
+function framed() {
+  try { return window.top !== window.self; } catch { return true; }
+}
+
 async function main() {
+  if (framed()) {
+    window.sabaStarted = true;
+    door(h('h1', 'Open Saba on its own'), h('p', 'Saba does not run inside another website. Open its address directly.'));
+    return;
+  }
   takePairingFromAddress();
   app.client = await createClient();
   let soon = null;

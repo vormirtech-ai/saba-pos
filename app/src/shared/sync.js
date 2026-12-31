@@ -370,6 +370,10 @@ export function createCloud({ till, fetch = globalThis.fetch }) {
     if (parsed.protocol !== 'https:' && !(local && parsed.protocol === 'http:')) {
       refuse('The project URL must start with https://');
     }
+    // The page may only talk to Supabase (see the Content-Security-Policy in index.html).
+    if (!local && !parsed.hostname.endsWith('.supabase.co')) {
+      refuse('Enter your Supabase project URL. It ends in .supabase.co, such as https://abcd.supabase.co');
+    }
     const secret = String(key || '').trim();
     if (!secret) refuse('Enter the anon public key.');
     // This key bypasses every rule in the database and must never leave its dashboard.

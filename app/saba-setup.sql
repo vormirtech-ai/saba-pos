@@ -17,9 +17,46 @@ create index if not exists saba_sync_changed_idx on public.saba_sync (updated_at
 -- Every phone can change an order, so an order only moves forward: a copy no
 -- newer than the saved one is turned away, and the saved one is marked changed
 -- so that the phone that sent the old copy reads it again.
+-- What each role may write, so that nobody can change by hand, with their own
+-- login, what their screens do not let them change: the menu, prices,
+-- settings, discounts, staff and Day End are for the Admin (and the manager for
+-- the menu and stock), money for those who bill. Keep it in step with ROLES and
+-- COMMAND_PERMISSIONS in app/src/shared/config.js.
+create or replace function public.saba_may_write(p_role text, p_kind text) returns boolean
+language sql immutable set search_path = '' as $$
+  select case
+    when p_role = 'owner' then p_kind in ('orders', 'ledger', 'cash', 'days', 'audit', 'stockMoves', 'feedback',
+      'settings', 'areas', 'tables', 'groups', 'categories', 'items', 'addonGroups', 'discounts', 'offers',
+      'customers', 'reservations', 'materials', 'recipes', 'attendance', 'users')
+    when p_role = 'manager' then p_kind in ('orders', 'ledger', 'cash', 'audit', 'stockMoves', 'feedback',
+      'areas', 'tables', 'groups', 'categories', 'items', 'addonGroups',
+      'customers', 'reservations', 'materials', 'recipes', 'attendance')
+    when p_role = 'biller' then p_kind in ('orders', 'ledger', 'cash', 'audit', 'stockMoves', 'feedback',
+      'customers', 'reservations', 'attendance')
+    when p_role = 'captain' then p_kind in ('orders', 'ledger', 'audit', 'stockMoves', 'feedback',
+      'customers', 'reservations', 'attendance')
+    when p_role = 'waiter' then p_kind in ('orders', 'audit', 'stockMoves', 'customers', 'attendance')
+    when p_role in ('kitchen', 'delivery') then p_kind in ('orders', 'audit', 'stockMoves', 'attendance')
+    else false
+  end;
+$$;
+
 create or replace function public.saba_touch() returns trigger
 language plpgsql set search_path = '' as $$
 begin
+  -- A signed-in person writing what their role may not is quietly turned away,
+  -- so one stray row never holds up the rest of what a phone sends. The SQL
+  -- editor and "Reset all bills" (no phone's token, or the Admin's) pass.
+  if auth.uid() is not null and not public.saba_may_write(public.saba_my_role(), new.kind) then
+    return null;
+  end if;
+  if length(new.ref) > 200 or octet_length(new.payload::text) > 1000000 then
+    raise exception 'that record is too big';
+  end if;
+  -- The audit trail cannot be rewritten or deleted, only added to.
+  if tg_op = 'UPDATE' and new.kind = 'audit' and (new.deleted or new.payload is distinct from old.payload) then
+    return null;
+  end if;
   new.updated_at = clock_timestamp();
   -- A bill wiped by "Reset all bills" stays wiped, whatever a phone that
   -- missed the reset sends. Nothing else ever deletes these kinds.
@@ -123,7 +160,7 @@ create or replace function public.saba_set_password(p_user uuid, p_password text
 language plpgsql security definer set search_path = '' as $$
 begin
   if public.saba_my_role() is distinct from 'owner' then raise exception 'only the Admin can do that'; end if;
-  if length(coalesce(p_password, '')) < 6 then raise exception 'the password is too short'; end if;
+  if length(coalesce(p_password, '')) < 8 then raise exception 'the password is too short'; end if;
   if not exists (select 1 from public.saba_staff where user_id = p_user) then raise exception 'no such staff'; end if;
   update auth.users
      set encrypted_password = extensions.crypt(p_password, extensions.gen_salt('bf')), updated_at = now()
@@ -241,6 +278,8 @@ revoke all on function public.saba_start(text, text, text) from public;
 revoke all on function public.saba_set_password(uuid, text) from public;
 revoke all on function public.saba_reset_no() from public;
 revoke all on function public.saba_reset_bills(text) from public;
+revoke all on function public.saba_may_write(text, text) from public, anon;
+grant execute on function public.saba_may_write(text, text) to authenticated; -- the trigger runs as the phone
 grant usage on schema public to anon, authenticated;
 grant select, insert, update on public.saba_sync to authenticated;
 grant select, insert, update, delete on public.saba_staff to authenticated;

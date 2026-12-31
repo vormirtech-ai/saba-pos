@@ -159,6 +159,30 @@ begin
   if public.saba_my_role() <> 'captain' then raise exception 'the captain must be a captain'; end if;
   if (select count(*) from public.saba_sync) <> 2 then raise exception 'staff must see the shared records'; end if;
   insert into public.saba_sync (kind, ref, payload) values ('orders', 'o1', '{"id":"o1"}');
+
+  -- What the screens do not let a captain change, they cannot change by hand.
+  insert into public.saba_sync (kind, ref, payload) values ('items', 'a', '{"id":"a","price":1}')
+  on conflict (kind, ref) do update set payload = excluded.payload, deleted = true;
+  if (select payload->>'n' from public.saba_sync where kind = 'items' and ref = 'a') is distinct from '2'
+     or (select deleted from public.saba_sync where kind = 'items' and ref = 'a') then
+    raise exception 'a captain must not change or delete the menu';
+  end if;
+  insert into public.saba_sync (kind, ref, payload) values ('settings', 'main', '{"id":"main"}'), ('cash', 'c9', '{"id":"c9"}');
+  if exists (select 1 from public.saba_sync where kind in ('settings', 'cash')) then
+    raise exception 'a captain must not write settings or the cash drawer';
+  end if;
+  insert into public.saba_sync (kind, ref, payload) values ('audit', 'a1', '{"id":"a1","text":"real"}');
+  update public.saba_sync set payload = '{"id":"a1","text":"forged"}' where kind = 'audit' and ref = 'a1';
+  update public.saba_sync set deleted = true where kind = 'audit' and ref = 'a1';
+  if (select payload->>'text' from public.saba_sync where kind = 'audit' and ref = 'a1') <> 'real'
+     or (select deleted from public.saba_sync where kind = 'audit' and ref = 'a1') then
+    raise exception 'the audit trail must not be rewritten';
+  end if;
+  refused := false;
+  begin
+    insert into public.saba_sync (kind, ref, payload) values ('orders', 'big', jsonb_build_object('id', 'big', 'x', repeat('x', 1100000)));
+  exception when others then refused := true; end;
+  if not refused then raise exception 'a record that is far too big must be refused'; end if;
   if (select count(*) from public.saba_staff) <> 1 then raise exception 'staff see only themselves'; end if;
   update public.saba_staff set role = 'owner' where saba_id = 'usr-ravi';
   if (select role from public.saba_staff where saba_id = 'usr-ravi') <> 'captain' then

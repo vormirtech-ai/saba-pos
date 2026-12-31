@@ -137,8 +137,19 @@ Good to know:
   restaurant's network only work with the till computer version.
 - **Bill numbers** come from Supabase. Offline, a number ends with that phone's
   own code, such as `42-K7P`, so none can repeat.
-- A staff member who knows how could still change records directly with their
-  own login, so give logins only to people you trust with the till.
+- **The database checks each role too.** Even with their own login and the
+  know-how to send records directly, only the Admin can change settings,
+  discounts, offers, staff and Day End; only the Admin and managers the menu,
+  tables and stock; and only those who bill the dues, wallets and cash. The
+  audit trail can only be added to. Within their own work (orders and the bills
+  they are allowed to raise), a member of staff could still change records by
+  hand, so give logins only to people you trust with the till.
+- **Recommended Supabase settings** (Authentication): Confirm email off;
+  anonymous sign-ins and manual linking off; **Minimum password length 8**;
+  **magic links and email OTP off** (staff logins are not real mailboxes);
+  **Rate Limits**, sign-ins and token refreshes: 30 per 5 minutes. Turn on
+  **Prevent use of leaked passwords** if you move to a paid plan. Protect the
+  Supabase and GitHub accounts themselves with two-factor sign-in.
 - The till computer version does not connect to a database set up this way.
 - Free Supabase projects pause after a week without use. Check its current
   limits. Keep backups (Configuration, Backup).

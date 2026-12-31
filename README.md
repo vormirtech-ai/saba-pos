@@ -91,8 +91,16 @@ Configuration. To train staff, tick **practice menu** when setting up a till
   nothing on its own. Never use the `service_role` or secret key.
   [Set it up](docs/INSTALL.md#one-link-for-every-phone-staff-logins)
 - Records that arrive from the shared database cannot change this till's own
-  bills, give anyone a role or set a PIN. They can change shared records such as
-  the menu, prices, settings and customers.
+  bills, give anyone a role or set a PIN. With staff logins, the database itself
+  refuses records a role may not write (a waiter cannot change prices, settings,
+  staff or the cash drawer, even by hand), and the audit trail cannot be
+  rewritten.
+- The page runs only on its own (never inside another website), talks only to
+  its own address and Supabase, and builds every screen from text, so nothing a
+  guest or member of staff types can become code. Exported spreadsheets cannot
+  carry formulas.
+- **Reset All Bills** needs the Admin's own password (or Admin PIN), and is
+  kept in the audit trail.
 - Nothing is open to the public, so guests cannot order from their own phones.
 
 ## Tests

@@ -13,7 +13,7 @@ import { refuse } from './unit.js';
 
 const TIMEOUT = 15_000;
 export const LOGIN_DOMAIN = 'staff.saba-pos.app';
-export const MIN_PASSWORD = 6;
+export const MIN_PASSWORD = 8;
 
 /** "Ravi" and "ravi" are one login. A full email address is used as it is. */
 export function loginEmail(login) {

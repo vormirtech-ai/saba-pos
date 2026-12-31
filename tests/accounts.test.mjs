@@ -246,3 +246,35 @@ test('a phone that joins after a reset keeps what it has, and an old database st
     await rejects(admin.accounts.resetBills(admin.me, 'admin-pass'), /newest setup SQL/);
   } finally { await mock.stop(); }
 });
+
+test('staff cannot change by hand, with their own login, what their screens do not let them', async () => {
+  const { mock, admin } = await restaurant();
+  try {
+    await admin.cloud.syncNow();
+    const captain = await phone(mock);
+    await captain.signIn('ravi', 'ravi-pass');
+    const { access } = captain.till.internal.records.get('device', 'sync').session;
+    const [item] = [...mock.rows.values()].filter((row) => row.kind === 'items' && !row.deleted);
+    const send = (rows) => fetch(`${mock.url}/rest/v1/saba_sync?on_conflict=kind,ref`, {
+      method: 'POST',
+      headers: { apikey: mock.key, authorization: `Bearer ${access}`, 'content-type': 'application/json', prefer: 'resolution=merge-duplicates' },
+      body: JSON.stringify(rows),
+    });
+    const audit = [...mock.rows.values()].find((row) => row.kind === 'audit');
+    const answer = await send([
+      { kind: 'items', ref: item.ref, payload: { ...item.payload, price: 1 }, deleted: false },
+      { kind: 'settings', ref: 'main', payload: { id: 'main', name: 'Hacked' }, deleted: false },
+      { kind: 'users', ref: 'usr-x', payload: { id: 'usr-x', name: 'X', role: 'owner', active: true }, deleted: false },
+      { kind: 'cash', ref: 'csh-x', payload: { id: 'csh-x', paise: -100000 }, deleted: false },
+      { kind: 'audit', ref: audit.ref, payload: { ...audit.payload, text: 'forged' }, deleted: false },
+      { kind: 'orders', ref: 'ord-ok', payload: { id: 'ord-ok', rev: 1 }, deleted: false },
+    ]);
+    equal(answer.ok, true, 'one refused row never holds up the rest');
+    deepEqual(mock.rows.get(`items::${item.ref}`).payload, item.payload);
+    equal(mock.rows.get('settings::main')?.payload.name, undefined);
+    equal(mock.rows.get('users::usr-x'), undefined);
+    equal(mock.rows.get('cash::csh-x'), undefined);
+    equal(mock.rows.get(`audit::${audit.ref}`).payload.text, audit.payload.text);
+    ok(mock.rows.get('orders::ord-ok'), 'what a captain does write still saves');
+  } finally { await mock.stop(); }
+});

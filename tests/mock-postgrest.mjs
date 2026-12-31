@@ -10,6 +10,20 @@ import { pathToFileURL } from 'node:url';
 
 const BILL_ROWS = ['orders', 'ledger', 'cash', 'days', 'stockMoves'];
 
+// As saba_may_write in saba-setup.sql.
+const EVERYONE = ['orders', 'audit', 'stockMoves', 'attendance'];
+const BILLING = [...EVERYONE, 'ledger', 'feedback', 'customers', 'reservations'];
+const MENU = ['areas', 'tables', 'groups', 'categories', 'items', 'addonGroups', 'materials', 'recipes'];
+export const MAY_WRITE = {
+  owner: [...BILLING, 'cash', ...MENU, 'days', 'settings', 'discounts', 'offers', 'users'],
+  manager: [...BILLING, 'cash', ...MENU],
+  biller: [...BILLING, 'cash'],
+  captain: BILLING,
+  waiter: [...EVERYONE, 'customers'],
+  kitchen: EVERYONE,
+  delivery: EVERYONE,
+};
+
 export async function startMock({ port, key = 'anon-test-key', auth = false }) {
   const rows = new Map();
   const state = {
@@ -48,9 +62,12 @@ export async function startMock({ port, key = 'anon-test-key', auth = false }) {
       .map((name) => [name, jsonb(value[name])]));
   };
 
-  function put(row) {
+  /** `role` is the sender's, or undefined for the database itself (tests, the SQL editor). */
+  function put(row, role) {
     const key = `${row.kind}::${row.ref}`;
     const old = rows.get(key);
+    if (auth && role !== undefined && !MAY_WRITE[role]?.includes(row.kind)) return;
+    if (auth && old && row.kind === 'audit' && (row.deleted || JSON.stringify(jsonb(row.payload)) !== JSON.stringify(old.payload))) return;
     let payload = jsonb(row.payload);
     // As saba_touch: an order copy no newer than the saved one is turned away.
     if (auth && old && row.kind === 'orders' && !old.deleted && !row.deleted
@@ -112,7 +129,8 @@ export async function startMock({ port, key = 'anon-test-key', auth = false }) {
       send(200, select(url.searchParams));
     } else if (url.pathname === '/rest/v1/saba_sync' && req.method === 'POST') {
       if (state.refuseWrites) { send(500, { message: 'unavailable' }); return; }
-      for (const row of JSON.parse(raw)) put(row);
+      const sender = auth ? (roleOf(caller(req)) ?? null) : undefined;
+      for (const row of JSON.parse(raw)) put(row, sender);
       send(201);
     } else send(404, { code: 'PGRST205', message: 'Could not find the table' });
   });

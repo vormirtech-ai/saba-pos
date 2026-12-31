@@ -778,7 +778,7 @@ def screens_on_one_server_stay_together_and_survive_a_wifi_fault():
 SIZES = [(360, 740, True), (390, 844, True), (820, 1180, True), (1440, 900, False)]
 PATHS = ['/tables', '/order', '/order?table=t4', '/order?type=PICKUP', '/live', '/live?tab=kot', '/orders', '/config',
          '/report/sales', '/dashboard', '/module/menu', '/module/users', '/module/cash', '/module/dayend',
-         '/module/customers', '/module/backup', '/module/taxes', '/module/reservations']
+         '/module/customers', '/module/backup', '/module/reset', '/module/taxes', '/module/reservations']
 
 
 def layout_holds_at_every_size_and_sign_out_is_always_reachable():
@@ -885,6 +885,33 @@ def the_admin_resets_all_bills_from_configuration():
         assert 'running-kot' in t.tile('4').get_attribute('class')
 
 
+def saba_refuses_to_run_inside_another_website():
+    with till(install=False) as t:
+        # Another site's page, on a different origin, that frames the till.
+        import http.server, threading
+        page = f'<iframe src="{t.url}" width="800" height="600"></iframe>'.encode()
+
+        class Evil(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(200)
+                self.send_header('content-type', 'text/html')
+                self.end_headers()
+                self.wfile.write(page)
+
+            def log_message(self, *args):
+                pass
+
+        evil = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Evil)
+        threading.Thread(target=evil.serve_forever, daemon=True).start()
+        try:
+            t.page.goto(f'http://127.0.0.1:{evil.server_address[1]}/')
+            frame = t.page.frame_locator('iframe')
+            frame.get_by_text('Saba does not run inside another website.').wait_for()
+            assert frame.locator('.topbar').count() == 0
+        finally:
+            evil.shutdown()
+
+
 if __name__ == '__main__':
     with sync_playwright() as play:
         chrome = play.chromium.launch()
@@ -908,4 +935,5 @@ if __name__ == '__main__':
             a_missing_file_is_named_instead_of_loading_for_ever,
             a_menu_removed_while_the_order_screen_is_open_is_replaced,
             the_admin_resets_all_bills_from_configuration,
+            saba_refuses_to_run_inside_another_website,
         ])

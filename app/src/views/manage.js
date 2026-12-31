@@ -722,7 +722,7 @@ async function logins(body) {
     const form = (row) => formDialog(row ? `Edit ${row.name}` : 'Add Staff', [
       { key: 'name', label: 'Name', required: true },
       !row && { key: 'login', label: 'Login ID, such as ravi', required: true, hint: 'Letters and numbers. They type it to sign in.' },
-      !row && { key: 'password', label: 'Password', type: 'password', required: true, hint: 'At least 6 characters. Tell them, and they can sign in on any phone.' },
+      !row && { key: 'password', label: 'Password', type: 'password', required: true, hint: 'At least 8 characters. Tell them, and they can sign in on any phone.' },
       { key: 'role', label: 'Role', type: 'select', required: true, options: roles },
       row && { key: 'active', label: 'Can sign in', type: 'check' },
     ].filter(Boolean), row || { role: 'captain' }, {
@@ -734,7 +734,7 @@ async function logins(body) {
       },
     });
     const password = (row) => formDialog(`New password for ${row.name}`, [
-      { key: 'password', label: 'New password', type: 'password', required: true, hint: 'At least 6 characters.' },
+      { key: 'password', label: 'New password', type: 'password', required: true, hint: 'At least 8 characters.' },
     ], {}, {
       size: 'small',
       save: async ({ password: next }) => {
