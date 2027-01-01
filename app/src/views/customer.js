@@ -12,7 +12,15 @@ export function customerPanel({ customer, card, save, reload, offers, reorder })
   let timer;
 
   const read = () => Object.fromEntries(Object.entries(inputs).map(([key, input]) => [key, input.value.trim()]));
-  async function commit() {
+  // One save at a time, each reading the boxes as they are when it runs: two
+  // saves at once could finish out of order, and the older one (say, the phone
+  // before the name was typed) would wipe out the newer.
+  let saving = Promise.resolve();
+  function commit() {
+    saving = saving.then(commitNow, commitNow);
+    return saving;
+  }
+  async function commitNow() {
     const next = read();
     const empty = !Object.values(next).some(Boolean);
     const digits = next.phone.replace(/\D/g, '');
