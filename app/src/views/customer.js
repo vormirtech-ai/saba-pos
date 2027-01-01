@@ -5,6 +5,11 @@ import { stamp } from '../shared/day.js';
 import { app, act, ask, can } from '../core/app.js';
 import { h, fill, icon, alertBox, button, dialog, emptyState, formDialog } from '../core/ui.js';
 
+// The customer box being saved, if any. The order screen waits for it before
+// saving a bill: leaving the Name box by clicking Save starts this save first.
+let saving = Promise.resolve();
+export const customerSaved = () => saving.catch(() => {});
+
 export function customerPanel({ customer, card, save, reload, offers, reorder }) {
   const value = (key) => card?.[key] || customer?.[key] || '';
   const inputs = {};
@@ -15,7 +20,6 @@ export function customerPanel({ customer, card, save, reload, offers, reorder })
   // One save at a time, each reading the boxes as they are when it runs: two
   // saves at once could finish out of order, and the older one (say, the phone
   // before the name was typed) would wipe out the newer.
-  let saving = Promise.resolve();
   function commit() {
     saving = saving.then(commitNow, commitNow);
     return saving;

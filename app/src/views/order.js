@@ -18,7 +18,7 @@ import { app, act, ask, can, go, now, watch } from '../core/app.js';
 import { h, fill, icon, alertBox, button, confirmBox, dialog, emptyState, formDialog, toast } from '../core/ui.js';
 import { configureItem, openItem } from './dish.js';
 import { discountDialog, offerDialog, splitDialog } from './billing.js';
-import { customerPanel } from './customer.js';
+import { customerPanel, customerSaved } from './customer.js';
 import { ebillDialog, otherPayment, readAmount, showChange } from './pay.js';
 
 const FAVOURITES = 'favourites';
@@ -252,7 +252,8 @@ export function orderView(root, { params }) {
 
   /* --------------------------------------------------------------- saving --- */
 
-  function ready() {
+  async function ready() {
+    await customerSaved();
     if (!order && draft.type === 'DINE' && !draft.tableId) {
       panel = 'table';
       drawCart();
@@ -263,7 +264,7 @@ export function orderView(root, { params }) {
   }
 
   async function sendKot(print) {
-    if (!ready()) return;
+    if (!(await ready())) return;
     const type = order?.type || draft.type;
     const done = await act('sendKot', { draft: payload(), rev: adding ? undefined : rev(), print });
     if (!done) { reload(); return; }
@@ -272,7 +273,7 @@ export function orderView(root, { params }) {
   }
 
   async function hold() {
-    if (!ready()) return;
+    if (!(await ready())) return;
     const type = draft.type;
     if (!(await act('holdOrder', { draft: payload(), rev: rev() }))) return;
     toast('Order held. Find it under Orders, Held.');
@@ -280,7 +281,7 @@ export function orderView(root, { params }) {
   }
 
   async function save({ print, printKot, ebill } = {}) {
-    if (!ready()) return;
+    if (!(await ready())) return;
     const type = order?.type || draft.type;
     const hasPhone = order ? order.customer?.id : draft.customer?.phone;
     if (pay.method === 'DUE' && !hasPhone) {
@@ -311,6 +312,7 @@ export function orderView(root, { params }) {
   }
 
   async function settle() {
+    await customerSaved();
     if (draft.lines.length) { await alertBox('Save the new dishes first, so they are on the bill.'); return; }
     const amounts = {
       customerPaid: readAmount({ value: typed.customerPaid }),
@@ -341,6 +343,7 @@ export function orderView(root, { params }) {
   }
 
   async function advance() {
+    await customerSaved();
     const options = [{ id: 'CASH', name: 'Cash' }, { id: 'CARD', name: 'Card' }];
     const type = draft.type;
     const done = await formDialog('Advance Order', [

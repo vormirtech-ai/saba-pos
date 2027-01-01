@@ -269,11 +269,11 @@ def a_due_needs_a_phone_and_part_payment_leaves_cash():
         t.page.get_by_text('Customer phone is mandatory.').wait_for()
         t.click('OK')
         t.page.get_by_label('Mobile').fill('9000000001')
+        # A quick cashier: the name, then Save straight away.
         t.page.get_by_label('Name', exact=True).fill('Asha')
-        t.page.get_by_label('Name', exact=True).press('Tab')
-        t.idle()
         t.click('Save & Print')
         t.page.get_by_text('No Item Selected').wait_for()
+        assert [o['customer']['name'] for o in records(t.page, 'orders')] == ['Asha']
         t.go('/module/dues')
         t.page.get_by_role('row', name='Asha').get_by_text('100.00').wait_for()
 
