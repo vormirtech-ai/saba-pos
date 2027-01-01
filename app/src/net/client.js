@@ -234,6 +234,12 @@ async function createBrowserClient() {
   const saved = till.internal.records.get('device', 'sync');
   const shared = CLOUD.url && CLOUD.key ? CLOUD
     : saved?.accounts && saved.url && saved.key ? { url: saved.url, key: saved.key } : null;
+  // With staff logins, the restaurant computer's printer program (npm run
+  // printer) prints on the printers the Admin listed, so this phone does not.
+  const agentPrints = () => {
+    const list = accounts ? till.internal.records.get('settings', 'main')?.printers || [] : [];
+    return { BILL: list.some((p) => p.role === 'BILL'), KOT: list.some((p) => p.role === 'KOT') };
+  };
   const accounts = shared ? await sharedLogins({
     till, cloud, url: shared.url, key: shared.key, needs,
     execute: async (name, args) => till.execute(name, args, { user: await current(), opId: newOpId() }),
@@ -264,7 +270,7 @@ async function createBrowserClient() {
     command: async (name, args, opId = newOpId()) => till.execute(name, args, { user: await current(), opId }),
     query: async (name, args) => till.query(name, args, { user: await current() }),
     status: async () => ({
-      cloud: await cloud.status(), problems: [], prints: { BILL: false, KOT: false }, online: true, waiting: 0,
+      cloud: await cloud.status(), problems: [], prints: agentPrints(), online: true, waiting: 0,
     }),
     setPin: async (userId, pin) => till.setPin({ user: await current(), userId, pin }),
     /** `secret` is the Admin's password with staff logins, or their PIN. */

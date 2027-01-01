@@ -686,6 +686,45 @@ def if_moving_records_fails_setup_is_never_offered():
         assert '25.00' in t.tile('4').inner_text()
 
 
+def each_tax_has_its_own_boxes():
+    with till() as t:
+        t.go('/module/taxes')
+        t.page.get_by_text('No tax is charged.').wait_for()
+        t.click('+ Add Tax')
+        t.page.get_by_label('Tax 1 name').fill('CGST')
+        t.page.get_by_label('Tax 1 %').fill('2.5')
+        t.click('+ Add Tax')
+        t.page.get_by_label('Tax 2 name').fill('SGST')
+        t.page.get_by_label('Tax 2 %').fill('2.5')
+        t.page.get_by_text('Total tax: 5%').wait_for()
+        t.click('Save')
+        t.page.get_by_text('Saved').wait_for()
+        settings = [r for r in records(t.page, 'settings') if r['id'] == 'main'][0]
+        assert settings['tariff']['taxes'] == [{'label': 'CGST', 'bps': 250}, {'label': 'SGST', 'bps': 250}], settings['tariff']
+
+        # One rate changes on its own; a wrong % is explained, not saved.
+        t.go('/module/taxes')
+        t.page.get_by_label('Tax 2 %').fill('abc')
+        t.click('Save')
+        t.page.get_by_text('Check the % for SGST.').wait_for()
+        t.click('OK')
+        t.page.get_by_label('Tax 2 %').fill('6')
+        t.click('Save')
+        t.page.get_by_text('Saved').wait_for()
+        t.go('/module/taxes')
+        assert t.page.get_by_label('Tax 1 %').input_value() == '2.5'
+        assert t.page.get_by_label('Tax 2 %').input_value() == '6'
+        t.page.get_by_role('button', name='Remove tax 2').click()
+        t.click('Save')
+        t.page.get_by_text('Saved').wait_for()
+        settings = [r for r in records(t.page, 'settings') if r['id'] == 'main'][0]
+        assert settings['tariff']['taxes'] == [{'label': 'CGST', 'bps': 250}], settings['tariff']
+
+        pickup(t, 'Rasmalai')
+        order = records(t.page, 'orders')[0]
+        assert [tax['label'] for tax in order['tariff']['taxes']] == ['CGST']
+
+
 # ------------------------------------------------------------------- sharing
 
 
@@ -769,6 +808,50 @@ def a_copy_without_supabase_settings_still_signs_in_with_staff_logins():
         page.get_by_role('button', name='Sign in').click()
         page.locator('.topbar').wait_for()
         assert page.locator('.sharing').inner_text() == 'Shared'
+        assert not t.errors, t.errors
+        context.close()
+
+
+def with_staff_logins_the_restaurant_computer_prints_kots():
+    """A phone's browser cannot reach a printer on the restaurant network. When
+    the Admin lists one, the phone leaves KOTs to the printer program."""
+    port = free_port()
+    with site() as url, Process('tests/mock-postgrest.mjs', str(port), 'auth', ready='Mock database'):
+        context = chrome.new_context(viewport={'width': 1366, 'height': 768})
+        body = f"export const CLOUD = {{ url: 'http://127.0.0.1:{port}', key: 'anon-test-key' }};"
+        context.route('**/src/cloud.js', lambda route: route.fulfill(content_type='text/javascript', body=body))
+        t = Till(context.new_page(), url)
+        page = t.page
+        page.goto(url)
+        page.get_by_role('link', name='Set it up').click()
+        page.get_by_label('Setup code (shown under the setup SQL in Supabase)').fill('C0DE1234')
+        page.get_by_label('Your name').fill('Rufaiz')
+        page.get_by_label('Choose a login ID, such as admin').fill('admin')
+        page.get_by_label('Choose a password (at least 8 characters)').fill('admin-pass')
+        page.get_by_label('Type the password again').fill('admin-pass')
+        page.get_by_role('button', name='Set up the restaurant').click()
+        page.locator('.topbar').wait_for()
+
+        # With no printer listed, the phone opens its own print window.
+        t.go('/order?type=PICKUP')
+        t.dish('Water Bottle')
+        t.click('KOT & Print')
+        wait_for(lambda: page.evaluate('printed') == 1, what='the phone print window')
+
+        t.go('/module/printers')
+        page.get_by_text('the Saba printer program runs on it').wait_for()
+        t.click('+ Add Printer')
+        page.get_by_label('Name').fill('Kitchen')
+        page.get_by_label('Prints').select_option('KOT')
+        page.get_by_label('Address').fill('tcp://192.168.1.50:9100')
+        t.click('Save')
+        page.get_by_text('Saved').wait_for()
+
+        t.go('/order?type=PICKUP')
+        t.dish('Water Bottle')
+        t.click('KOT & Print')
+        page.get_by_text(re.compile(r'^KOT \d+ sent to the kitchen printer$')).wait_for()
+        assert page.evaluate('printed') == 1, 'the phone must not open its print window'
         assert not t.errors, t.errors
         context.close()
 
@@ -974,4 +1057,6 @@ if __name__ == '__main__':
             the_admin_resets_all_bills_from_configuration,
             saba_refuses_to_run_inside_another_website,
             a_copy_without_supabase_settings_still_signs_in_with_staff_logins,
+            each_tax_has_its_own_boxes,
+            with_staff_logins_the_restaurant_computer_prints_kots,
         ])

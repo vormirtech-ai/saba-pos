@@ -10,6 +10,9 @@
  *  2. Puts a Saba shortcut on the Desktop that starts Node.js itself, which is
  *     signed, so no downloaded script is ever run. With --startup it also adds
  *     one to the Startup folder, so Saba starts when Windows signs in.
+ *
+ * With --printer the shortcut is "Saba Printer" instead, for the program that
+ * prints KOTs for phones signed in with staff logins (npm run printer).
  */
 import { readdirSync, readFileSync, rmSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -68,16 +71,16 @@ export const SHORTCUT_SCRIPT = [
   '$s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:SABA_LINK)',
   '$s.TargetPath = $env:ComSpec',
   // cmd /k keeps the window open, so the Admin PIN and any problem stay on screen.
-  '$s.Arguments = \'/k title Saba && "\' + $env:SABA_NODE + \'" server\\main.js\'',
+  '$s.Arguments = \'/k title \' + $env:SABA_TITLE + \' && "\' + $env:SABA_NODE + \'" \' + $env:SABA_SCRIPT',
   '$s.WorkingDirectory = $env:SABA_DIR',
   '$s.IconLocation = $env:SABA_ICON',
-  '$s.Description = "Saba Restaurant Suite"',
+  '$s.Description = $env:SABA_TITLE',
   '$s.Save()',
 ].join('; ');
 
-export function makeShortcut({ link, node = process.execPath, dir = ROOT, icon }) {
+export function makeShortcut({ link, node = process.execPath, dir = ROOT, icon, script = 'server\\main.js', title = 'Saba' }) {
   const result = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', SHORTCUT_SCRIPT], {
-    env: { ...process.env, SABA_LINK: link, SABA_NODE: node, SABA_DIR: dir, SABA_ICON: icon },
+    env: { ...process.env, SABA_LINK: link, SABA_NODE: node, SABA_DIR: dir, SABA_ICON: icon, SABA_SCRIPT: script, SABA_TITLE: title },
     encoding: 'utf8',
   });
   if (result.status !== 0 || !existsSync(link)) {
@@ -108,15 +111,18 @@ function main() {
   const icon = join(dataDir, 'saba.ico');
   writeFileSync(icon, pngToIco(readFileSync(join(ROOT, 'app', 'assets', 'saba-icon.png'))));
 
-  const links = [join(folder('Desktop'), 'Saba.lnk')];
-  if (process.argv.includes('--startup')) links.push(join(folder('Startup'), 'Saba.lnk'));
+  const printer = process.argv.includes('--printer');
+  const name = printer ? 'Saba Printer' : 'Saba';
+  const script = printer ? 'server\\print-main.js' : 'server\\main.js';
+  const links = [join(folder('Desktop'), `${name}.lnk`)];
+  if (process.argv.includes('--startup')) links.push(join(folder('Startup'), `${name}.lnk`));
   for (const link of links) {
-    makeShortcut({ link, icon });
+    makeShortcut({ link, icon, script, title: name });
     console.log(`Made ${link}`);
   }
-  console.log('\nDouble-click Saba on the Desktop to start it. Keep its window open while you use Saba.');
+  console.log(`\nDouble-click ${name} on the Desktop to start it. Keep its window open while the restaurant is working.`);
   if (!process.argv.includes('--startup')) {
-    console.log('To start Saba every time Windows signs in, run: npm run windows -- --startup');
+    console.log(`To start it every time Windows signs in, run: npm run windows -- ${printer ? '--printer ' : ''}--startup`);
   }
 }
 

@@ -133,8 +133,8 @@ Good to know:
 - **No PINs.** Approvals that would ask for a manager's PIN must be done by the
   manager signed in on their own phone. Cancelling a bill needs a login that is
   allowed to cancel.
-- **Printing** opens the phone's print window. Kitchen and bill printers on the
-  restaurant's network only work with the till computer version.
+- **Printing** opens the phone's print window, unless the restaurant computer
+  prints for the phones. See **Kitchen printer for the phones** below.
 - **Bill numbers** come from Supabase. Offline, a number ends with that phone's
   own code, such as `42-K7P`, so none can repeat.
 - **The database checks each role too.** Even with their own login and the
@@ -153,6 +153,47 @@ Good to know:
 - The till computer version does not connect to a database set up this way.
 - Free Supabase projects pause after a week without use. Check its current
   limits. Keep backups (Configuration, Backup).
+
+### Kitchen printer for the phones
+
+A phone's browser cannot reach a printer plugged into the restaurant's router.
+So one computer in the restaurant (the restaurant laptop) runs the **Saba printer
+program**. When anyone taps **KOT & Print** (or **Save & Print**), the program
+sees it within 2 seconds and prints it on the network printer. The phone does
+not open its print window; it says **KOT 12 sent to the kitchen printer**.
+
+Once:
+
+1. Give the printer a fixed address on the router, such as `192.168.1.50`.
+   Most thermal printers print their address when you hold the feed button
+   while switching them on.
+2. In Saba, as the Admin, open **Configuration, Printers, + Add Printer**:
+   name `Kitchen`, **Prints** Kitchen tickets (KOT), **Address**
+   `tcp://192.168.1.50:9100`. Add a **Bills** printer too if you want bills
+   printed there. Anything with no printer listed still opens the print window.
+3. In **Configuration, Billing User Profile, + Add Staff**, make a login just for
+   the printer: name `Printer`, login ID `printer`, role **Kitchen**, and a
+   password.
+4. On the laptop, which must be on the same router as the printer: install
+   [Node.js](https://nodejs.org) 22 LTS or newer, and download Saba from GitHub
+   (**Code, Download ZIP**) and unzip it.
+5. Open the Saba folder, type `cmd` in the address bar and press Enter. Then run
+   `npm run windows -- --printer --startup`. This puts a **Saba Printer**
+   shortcut on the Desktop and in Startup, so it starts with Windows.
+6. Double-click **Saba Printer**. Sign in with the printer login. It shows
+   **Ready. Printing on: Kitchen.** Keep its window open (it can be minimised).
+
+Good to know:
+
+- The laptop needs the internet and the printer. If either is down, it keeps
+  trying; a KOT asked for more than 15 minutes ago is skipped rather than
+  printed late, so read it from **Live View** instead.
+- It prints each KOT once, even after a restart. **Reprint** prints it again,
+  marked DUPLICATE.
+- Run it on **one** computer only, or every KOT prints twice.
+- It only reads the records. The password is not saved; the sign-in is kept in
+  `data/print-agent.json` on the laptop. To sign in as someone else, close it,
+  delete that file and start it again.
 
 **After updating Saba**, run `app/saba-setup.sql` in the Supabase SQL Editor
 again. It keeps every record and adds what the new version needs, such as

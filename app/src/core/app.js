@@ -63,7 +63,7 @@ export async function act(name, args = {}, { quiet = false } = {}) {
       const result = await busy(() => app.client.command(name, { ...args, ...extra }, opId));
       if (result.queued) toast('The till cannot be reached. This is saved here and will be sent when it can.');
       await refresh();
-      if (result.print?.length) await printJobs(result.print);
+      if (result.print?.length) result.sentTo = await printJobs(result.print);
       return result;
     } catch (error) {
       const needsPin = error.ability || (error.code === 'BAD_PIN' && extra.approverPin);
@@ -135,9 +135,20 @@ export async function printNode(node) {
   window.print();
 }
 
-/** Anything the server's own printers do not handle is printed by this browser. */
+/**
+ * Anything the server's own printers do not handle is printed by this browser.
+ * With staff logins the restaurant computer prints the rest: this returns
+ * where it went ("the kitchen printer"), so the screen can say so.
+ */
 export async function printJobs(jobs) {
-  const mine = jobs.filter((job) => !app.status.prints?.[job.type]);
+  // Ask now: the Admin may have just listed a printer.
+  const prints = (await app.client.status().catch(() => app.status))?.prints || {};
+  const mine = jobs.filter((job) => !prints[job.type]);
+  let sentTo = null;
+  if (app.client.accounts && mine.length < jobs.length) {
+    sentTo = jobs.some((job) => job.type === 'KOT' && prints.KOT) ? 'the kitchen printer' : 'the printer';
+    toast(`Sent to ${sentTo}.`);
+  }
   const slips = [];
   for (const job of mine) {
     const found = await ask('order', { id: job.orderId });
@@ -148,6 +159,7 @@ export async function printJobs(jobs) {
       : billRows(found.order, app.snap.settings)));
   }
   if (slips.length) await printNode(h('div', slips));
+  return sentTo;
 }
 
 export function download(name, content, type) {

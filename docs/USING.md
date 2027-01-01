@@ -44,6 +44,12 @@ table or some of its dishes. The printed KOT keeps its original table number.
 Only one kind of discount applies at a time, and the latest one wins, unless the
 Admin has allowed a discount to be combined with others.
 
+**Taxes (Admin):** Configuration, Tax and Charges. Each tax has its own row: a
+name box (such as CGST) and a % box (such as 2.5). **+ Add Tax** adds a row (up
+to 6), **Remove** takes one off, and **Save** keeps them. For 5% GST, add CGST
+2.5 and SGST 2.5. Each tax is shown on its own line on the bill. Bills already
+raised keep the rates they were charged.
+
 ## Kitchen
 
 Live View, **Kot View** shows late tickets first. **Food Is Ready** marks a

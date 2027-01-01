@@ -7,6 +7,7 @@
   "engines": { "node": ">=22.13" },
   "scripts": {
     "start": "node server/main.js",
+    "printer": "node server/print-main.js",
     "recover": "node server/recover.js",
     "browser": "node tools/serve.mjs",
     "test": "node tests/all.mjs",

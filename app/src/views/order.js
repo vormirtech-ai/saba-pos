@@ -267,7 +267,7 @@ export function orderView(root, { params }) {
     const type = order?.type || draft.type;
     const done = await act('sendKot', { draft: payload(), rev: adding ? undefined : rev(), print });
     if (!done) { reload(); return; }
-    if (done.kotNo) toast(`KOT ${done.kotNo} sent`);
+    if (done.kotNo) toast(`KOT ${done.kotNo} sent${done.sentTo ? ` to ${done.sentTo}` : ''}`);
     afterwards(type);
   }
 
@@ -303,7 +303,7 @@ export function orderView(root, { params }) {
       paid: pay.itsPaid && !part ? { method: pay.method, other: pay.other, ref: pay.ref, ...amounts } : undefined,
     });
     if (!done) { reload(); return; }
-    toast(`Bill ${done.billNo} saved`);
+    toast(`Bill ${done.billNo} saved${done.sentTo ? ` and sent to ${done.sentTo}` : ''}`);
     if (ebill) await ebillDialog(done.orderId);
     await showChange(done.change);
     if (part) go(`/part/${done.orderId}`);
@@ -324,7 +324,7 @@ export function orderView(root, { params }) {
       orderId: order.id, rev: order.rev, method: pay.method, other: pay.other, ref: pay.ref, ...amounts,
     });
     if (!done) { reload(); return; }
-    toast(`Bill ${done.billNo} settled`);
+    toast(`Bill ${done.billNo} settled${done.sentTo ? ` and sent to ${done.sentTo}` : ''}`);
     await showChange(done.change);
     afterwards(type);
   }

@@ -571,21 +571,77 @@ const settingsForm = (specs, read, write, intro) => (body) => screen(body, 'admi
       })))));
 });
 
-const taxes = settingsForm([
-  { key: 'taxLines', label: 'Taxes', type: 'lines', hint: 'One on each line, such as: CGST | 2.5' },
-  { key: 'taxInclusive', label: 'Menu prices already include tax', type: 'check' },
-  { key: 'taxCharges', label: 'Charge tax on delivery and container charges', type: 'check' },
-  { key: 'serviceBps', label: 'Service charge %', type: 'percent' },
-  { key: 'roundOff', label: 'Round bills to the nearest rupee', type: 'check' },
-], ({ tariff }) => ({ ...tariff, taxLines: tariff.taxes.map((t) => `${t.label} | ${qtyText(t.bps * 10)}`) }),
-({ taxLines, ...rest }) => {
-  const list = taxLines.map((line) => {
-    const [label, rate] = line.split('|').map((s) => s.trim());
-    const bps = parsePercent(rate);
-    return label && bps !== null ? { label, bps } : null;
-  });
-  return list.includes(null) ? 'Write each tax as a name, then | and the percentage.' : { tariff: { ...rest, taxes: list } };
-}, 'No tax is charged until you add it here. Check the rates with your accountant. Bills already raised keep the rates they were charged.');
+/** One row of boxes for each tax, so a rate can be changed on its own. */
+const MAX_TAXES = 6;
+const taxes = (body) => screen(body, 'admin', ({ settings }, load) => {
+  const { tariff } = settings;
+  const rows = h('div.tax-rows');
+  const total = h('p.muted');
+  const add = h('div');
+  const percentOf = (bps) => (bps === null || bps === undefined ? '' : qtyText(bps * 10));
+
+  function sumUp() {
+    const rates = [...rows.children].map((row) => parsePercent(row.querySelector('.tax-rate').value));
+    const known = rates.filter((bps) => bps !== null);
+    total.textContent = known.length ? `Total tax: ${qtyText(known.reduce((a, b) => a + b, 0) * 10)}%` : 'No tax is charged.';
+    fill(add, rows.children.length < MAX_TAXES && button('+ Add Tax', () => { addRow(); rows.lastChild.querySelector('input').focus(); }, 'line'));
+  }
+
+  function addRow(tax = { label: '', bps: null }) {
+    const n = rows.children.length + 1;
+    const row = h('div.tax-row',
+      h('label.field', h('span', `Tax ${n} name`),
+        h('input.tax-name', { value: tax.label, maxlength: 20, placeholder: 'Such as CGST', autocomplete: 'off' })),
+      h('label.field', h('span', `Tax ${n} %`),
+        h('input.tax-rate', { value: percentOf(tax.bps), inputmode: 'decimal', placeholder: '2.5', autocomplete: 'off', oninput: sumUp })),
+      button('Remove', () => { row.remove(); renumber(); sumUp(); }, 'line', { 'aria-label': `Remove tax ${n}` }));
+    rows.append(row);
+    sumUp();
+  }
+
+  function renumber() {
+    [...rows.children].forEach((row, i) => {
+      const [name, rate] = row.querySelectorAll('label.field > span');
+      name.textContent = `Tax ${i + 1} name`;
+      rate.textContent = `Tax ${i + 1} %`;
+      row.querySelector('button').setAttribute('aria-label', `Remove tax ${i + 1}`);
+    });
+  }
+
+  const check = (key, label) => h('label.field.check', h('input', { type: 'checkbox', checked: Boolean(tariff[key]), 'data-key': key }), ` ${label}`);
+  const service = h('input', { value: percentOf(tariff.serviceBps || 0), inputmode: 'decimal', autocomplete: 'off' });
+
+  async function save() {
+    const list = [];
+    for (const [i, row] of [...rows.children].entries()) {
+      const label = row.querySelector('.tax-name').value.trim();
+      const rateText = row.querySelector('.tax-rate').value.trim();
+      if (!label && !rateText) continue; // an empty row is simply left out
+      const bps = parsePercent(rateText);
+      if (!label) { await alertBox(`Give tax ${i + 1} a name, such as CGST.`); return; }
+      if (bps === null) { await alertBox(`Check the % for ${label}. Write it as a number, such as 2.5.`); return; }
+      list.push({ label, bps });
+    }
+    const serviceBps = parsePercent(service.value || '0');
+    if (serviceBps === null) { await alertBox('Check the service charge %. Write it as a number, such as 5.'); return; }
+    const flags = Object.fromEntries([...body.querySelectorAll('input[data-key]')].map((box) => [box.dataset.key, box.checked]));
+    await saver('saveSettings', () => ({ changes: { tariff: { ...tariff, ...flags, serviceBps, taxes: list } } }), load)();
+  }
+
+  for (const tax of tariff.taxes) addRow(tax);
+  if (!tariff.taxes.length) sumUp();
+  fill(body,
+    h('p', 'No tax is charged until you add it here. Check the rates with your accountant. Bills already raised keep the rates they were charged.'),
+    h('div.card-box',
+      h('h2', 'Taxes'),
+      rows, add, total,
+      h('h2', 'Charges'),
+      h('label.field.short', h('span', 'Service charge %'), service),
+      check('taxInclusive', 'Menu prices already include tax'),
+      check('taxCharges', 'Charge tax on delivery and container charges'),
+      check('roundOff', 'Round bills to the nearest rupee'),
+      h('div', button('Save', save))));
+});
 
 const billing = settingsForm([
   { key: 'otherPayments', label: 'Other payment types', type: 'lines' },
@@ -646,7 +702,9 @@ const printers = (body) => screen(body, 'admin', ({ settings }, load) => {
   fill(body,
     h('p', app.client.mode === 'server'
       ? 'The till computer prints to these by itself. Anything with no printer here opens the print window on the screen that asked for it.'
-      : 'A browser cannot reach printers directly, so this version always opens the print window. Printers listed here are only used by the server version.'),
+      : app.client.accounts
+        ? 'The restaurant computer prints to these by itself, when the Saba printer program runs on it (npm run printer, see the install guide). Phones then skip their print window for KOTs or bills that have a printer here. Anything with no printer here opens the print window on the phone that asked for it.'
+        : 'A browser cannot reach printers directly, so this version always opens the print window. Printers listed here are only used by the server version.'),
     h('div', button('+ Add Printer', () => form())),
     dataTable([
       { label: 'Name', get: (p) => p.name },

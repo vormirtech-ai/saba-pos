@@ -339,6 +339,11 @@ pre { background: var(--sand); border: 1px solid var(--line); padding: 12px; ove
 .kot footer { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 12px; }
 .kot .round { width: 34px; height: 34px; border: 1px solid var(--danger); border-radius: 50%; background: #fff; color: var(--danger); display: grid; place-items: center; padding: 0; }
 
+.tax-rows { display: grid; gap: 10px; }
+.tax-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto; gap: 10px; align-items: end; }
+.tax-row input, .field.short input { width: 100%; }
+.field.short { max-width: 220px; }
+
 /* --------------------------------------------------------- smaller screens */
 @media (max-width: 1250px) {
   .topbar .support, .topbar .brand { display: none; }

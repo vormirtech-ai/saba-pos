@@ -16,7 +16,7 @@ install except Node.js for the server version.
 | **Best for** | A restaurant with several screens | One till, or trying Saba out |
 | **Where records are kept** | On the till computer (SQLite) | In one browser (IndexedDB) |
 | **Other screens** | Phones, tablets and laptops on the same wi-fi, all live | Each browser is a separate till |
-| **Printing** | Network and shared thermal printers, or the print window | The print window |
+| **Printing** | Network and shared thermal printers, or the print window | The print window; with staff logins, network printers through the restaurant computer |
 | **Start it with** | `npm start` | `npm run browser`, or GitHub Pages |
 
 GitHub Pages can only host the **browser version**, because it serves files and
@@ -106,9 +106,9 @@ Configuration. To train staff, tick **practice menu** when setting up a till
 ## Tests
 
 ```
-npm test               94 tests: rules, server, printing, sharing, logins, both versions compared
+npm test               104 tests: rules, server, printing, sharing, logins, both versions compared
 npm run sabotage       breaks 26 rules one at a time and checks the tests notice
-npm run test:browser   27 tests in real Chromium (needs Python and Playwright)
+npm run test:browser   33 tests in real Chromium (needs Python and Playwright)
 ```
 
 `npm test` uses real servers, real SQLite databases and real HTTP. Sharing is

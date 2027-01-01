@@ -101,6 +101,13 @@ async function sendDevice({ path }, data) {
   try { await file.writeFile(data); } finally { await file.close(); }
 }
 
+/** Sends to one printer, and rejects if it could not. For callers that retry. */
+export async function deliver(printer, data) {
+  const target = parseTarget(printer.target);
+  if (!target) throw new Error('its address should look like tcp://192.168.1.50:9100');
+  await (target.host ? sendTcp(target, data) : sendDevice(target, data));
+}
+
 export function createPrinters({ log = console.error } = {}) {
   const lines = new Map();
   const down = new Map();
@@ -109,9 +116,7 @@ export function createPrinters({ log = console.error } = {}) {
     const before = lines.get(printer.target) || Promise.resolve();
     const job = before.then(async () => {
       try {
-        const target = parseTarget(printer.target);
-        if (!target) throw new Error('its address should look like tcp://192.168.1.50:9100');
-        await (target.host ? sendTcp(target, data) : sendDevice(target, data));
+        await deliver(printer, data);
         if (down.delete(printer.name)) log(`Printer ${printer.name} is working again`);
       } catch (error) {
         if (!down.has(printer.name)) log(`Printer ${printer.name} is not working: ${error.message}`);
