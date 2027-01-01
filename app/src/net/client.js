@@ -228,8 +228,14 @@ async function createBrowserClient() {
     return user;
   }
 
-  const accounts = CLOUD.url && CLOUD.key ? await sharedLogins({
-    till, cloud, url: CLOUD.url, key: CLOUD.key, needs,
+  // Copies of Saba on one website share this browser's records. If this one
+  // has no Supabase settings but the browser was set up for staff logins,
+  // keep using that restaurant's logins: its till holds no PINs to sign in with.
+  const saved = till.internal.records.get('device', 'sync');
+  const shared = CLOUD.url && CLOUD.key ? CLOUD
+    : saved?.accounts && saved.url && saved.key ? { url: saved.url, key: saved.key } : null;
+  const accounts = shared ? await sharedLogins({
+    till, cloud, url: shared.url, key: shared.key, needs,
     execute: async (name, args) => till.execute(name, args, { user: await current(), opId: newOpId() }),
   }) : null;
   const sharedOnly = async () => {

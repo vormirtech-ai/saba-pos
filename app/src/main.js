@@ -156,6 +156,13 @@ async function showLogin() {
     door(h('p', error.message), button('Try again', showLogin));
     return;
   }
+  if (!staff.length) {
+    // Never a sign-in box with no names to choose from.
+    door(h('h1', APP.name),
+      h('p', 'Nobody can sign in with a PIN on this device. If your restaurant uses staff logins, open the restaurant’s own link, the one your Admin gave you, and sign in there with your login ID and password.'),
+      button('Try again', () => location.reload()));
+    return;
+  }
   let chosen = staff.length === 1 ? staff[0].id : null;
   const pin = h('input.pin-input', {
     type: 'password', inputmode: 'numeric', autocomplete: 'off', maxlength: 8, 'aria-label': 'PIN', placeholder: 'PIN',

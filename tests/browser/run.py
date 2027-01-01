@@ -736,6 +736,43 @@ def two_devices_share_a_menu_and_bills():
             assert row.get_by_role('button', name='Cancel').count() == 0
 
 
+def a_copy_without_supabase_settings_still_signs_in_with_staff_logins():
+    """Two copies on one website share the browser's records. A phone set up
+    for staff logins must never be left at a PIN screen with no names."""
+    port = free_port()
+    with site() as url, Process('tests/mock-postgrest.mjs', str(port), 'auth', ready='Mock database'):
+        context = chrome.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True)
+        cloud = {'body': f"export const CLOUD = {{ url: 'http://127.0.0.1:{port}', key: 'anon-test-key' }};"}
+        context.route('**/src/cloud.js', lambda route: route.fulfill(content_type='text/javascript', body=cloud['body']))
+        t = Till(context.new_page(), url)
+        page = t.page
+        page.goto(url)
+        page.get_by_role('link', name='Set it up').click()
+        page.get_by_label('Setup code (shown under the setup SQL in Supabase)').fill('C0DE1234')
+        page.get_by_label('Your name').fill('Rufaiz')
+        page.get_by_label('Choose a login ID, such as admin').fill('admin')
+        page.get_by_label('Choose a password (at least 8 characters)').fill('admin-pass')
+        page.get_by_label('Type the password again').fill('admin-pass')
+        page.get_by_role('button', name='Set up the restaurant').click()
+        page.locator('.topbar').wait_for()
+        page.get_by_role('button', name='Menu', exact=True).first.click()
+        page.locator('.drawer').get_by_role('button', name='Logout').click()
+        page.get_by_role('button', name='Sign in').wait_for()
+
+        # The same phone opens another copy of Saba, one with no Supabase settings.
+        cloud['body'] = "export const CLOUD = { url: '', key: '' };"
+        page.reload()
+        page.get_by_role('button', name='Sign in').wait_for()
+        assert 'Choose your name' not in page.locator('body').inner_text()
+        page.get_by_label('Login ID').fill('admin')
+        page.get_by_label('Password').fill('admin-pass')
+        page.get_by_role('button', name='Sign in').click()
+        page.locator('.topbar').wait_for()
+        assert page.locator('.sharing').inner_text() == 'Shared'
+        assert not t.errors, t.errors
+        context.close()
+
+
 # ------------------------------------------------------------ the server till
 
 
@@ -936,4 +973,5 @@ if __name__ == '__main__':
             a_menu_removed_while_the_order_screen_is_open_is_replaced,
             the_admin_resets_all_bills_from_configuration,
             saba_refuses_to_run_inside_another_website,
+            a_copy_without_supabase_settings_still_signs_in_with_staff_logins,
         ])

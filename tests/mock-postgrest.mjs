@@ -242,6 +242,6 @@ export async function startMock({ port, key = 'anon-test-key', auth = false }) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const mock = await startMock({ port: Number(process.argv[2] || 54321) });
+  const mock = await startMock({ port: Number(process.argv[2] || 54321), auth: process.argv[3] === 'auth' });
   console.log(`Mock database at ${mock.url} with key ${mock.key}`);
 }
